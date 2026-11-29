@@ -9,8 +9,10 @@ import { markToday } from "../../utils/streak";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -45,6 +47,7 @@ export default function WarScreen() {
   const [selected, setSelected] = useState<BattleCard>(battleCards[0]);
   const [battleIndex, setBattleIndex] = useState(0);
   const [speakingTitle, setSpeakingTitle] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const prayerPrompts = [
     "Pray until your heart becomes still before God.",
     "Pray in the Spirit. Pray with understanding. Bring this battle before God.",
@@ -128,9 +131,9 @@ export default function WarScreen() {
     }
   }, [parseReference]);
 
-  const pageFade = useRef(new Animated.Value(0)).current;
-  const cardSlide = useRef(new Animated.Value(0)).current;
-  const cardFade = useRef(new Animated.Value(1)).current;
+  const [pageFade] = useState(() => new Animated.Value(0));
+  const [detailFade] = useState(() => new Animated.Value(1));
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   // ── load saved name ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -152,6 +155,8 @@ export default function WarScreen() {
     fadeIn(pageFade, 380).start();
   }, [phase, pageFade]);
 
+  useEffect(() => () => { Speech.stop(); }, []);
+
   // ── navigation helpers ───────────────────────────────────────────────────
   const goToName = () => {
     fadeOut(pageFade, 240).start(() => setPhase("name"));
@@ -165,31 +170,42 @@ export default function WarScreen() {
     fadeOut(pageFade, 240).start(() => setPhase("main"));
   };
 
-  // ── battle card animation ────────────────────────────────────────────────
-  const animateBattleSwitch = (newIndex: number) => {
-    const direction = newIndex > battleIndex ? 40 : -40;
+  const openBattle = (index: number) => {
     Speech.stop();
     setSpeakingTitle(null);
-    Animated.parallel([
-      fadeOut(cardFade, 160),
-      Animated.timing(cardSlide, { toValue: direction, duration: 160, useNativeDriver: true }),
-    ]).start(() => {
-      setBattleIndex(newIndex);
-      setSelected(battleCards[newIndex]);
-      // pick a new random prayer prompt when battle changes
-      setPromptIndex(Math.floor(Math.random() * prayerPrompts.length));
-      cardSlide.setValue(-direction);
-      Animated.parallel([
-        fadeIn(cardFade, 220),
-        Animated.timing(cardSlide, { toValue: 0, duration: 220, useNativeDriver: true }),
-      ]).start();
-    });
+    detailFade.setValue(0);
+    setBattleIndex(index);
+    setSelected(battleCards[index]);
+    setPromptIndex(index % prayerPrompts.length);
+    setOpen(true);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    fadeIn(detailFade, 260).start();
   };
 
-  const goPrev = () => { if (battleIndex > 0) animateBattleSwitch(battleIndex - 1); };
-  const goNext = () => { if (battleIndex < battleCards.length - 1) animateBattleSwitch(battleIndex + 1); };
+  const closeBattleRef = useRef(() => { });
+  const closeBattle = () => {
+    Speech.stop();
+    setSpeakingTitle(null);
+    setOpen(false);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+  useEffect(() => {
+    closeBattleRef.current = closeBattle;
+  });
+
+  // Android back closes an open battle before leaving the screen.
+  useEffect(() => {
+    if (!open) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      closeBattleRef.current();
+      return true;
+    });
+    return () => sub.remove();
+  }, [open]);
 
   // ── TTS declare ──────────────────────────────────────────────────────────
+  const declaration = `In the name of Jesus, I, ${userName || "warrior"}, decree and declare: ${selected.declaration(userName || "warrior")}`;
+
   const handleDeclare = () => {
     if (speakingTitle === selected.title) {
       Speech.stop();
@@ -198,8 +214,8 @@ export default function WarScreen() {
     }
     Speech.stop();
     setSpeakingTitle(selected.title);
-    const base = selected.declaration(userName || "warrior");
-    const strong = `In the name of Jesus, I, ${userName || "warrior"}, decree and declare: ${base} I break every assignment of the enemy, and I take hold of the promises of God for my life. By the blood of Jesus and the power of the Holy Spirit, I stand firm and walk free.`;
+    void markToday();
+    const strong = `${declaration} I break every assignment of the enemy, and I take hold of the promises of God for my life. By the blood of Jesus and the power of the Holy Spirit, I stand firm and walk free.`;
     const text = `${selected.verse}. ${selected.scripture}. ${strong}`;
     Speech.speak(speakable(text), {
       rate: 0.9,
@@ -217,7 +233,7 @@ export default function WarScreen() {
     (async () => {
       setResolvedScriptures({});
       if (!selected?.scriptures) return;
-      const list = selected.scriptures.slice(0, 3);
+      const list = selected.scriptures.slice(1, 4);
       for (const sc of list) {
         if (!mounted) return;
         if (sc.text) {
@@ -235,309 +251,267 @@ export default function WarScreen() {
 
   if (phase === "loading") return <View style={styles.safe} />;
 
-  // ── WELCOME ──────────────────────────────────────────────────────────────
-  if (phase === "welcome") {
-    return (
-      <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
-        <Animated.View style={[styles.gatePage, { opacity: pageFade }]}>
-          <View style={styles.gateBadgeWrap}>
-            <Ionicons name="book" size={30} color={theme.colors.accent} />
-          </View>
-          <Text style={styles.gateEyebrow}>WAR WITH THE WORD</Text>
-          <Text style={styles.gateTitle}>Welcome to{"\n"}the War Room</Text>
-          <Text style={styles.gateBody}>
-            This is not a quiet devotional. This is a battlefield.{"\n\n"}
-            Every struggle you carry — fear, lust, addiction, depression, confusion — has already been answered
-            by the Word of God. Here you will find that Word, speak it out loud, and let it do what it was sent to do.
-          </Text>
-          <Text style={styles.gateQuote}>
-            “So shall my word be that goeth forth out of my mouth: it shall not return unto me void, but it shall
-            accomplish that which I please.”
-          </Text>
-          <Text style={styles.gateQuoteRef}>ISAIAH 55:11</Text>
-          <View style={styles.tonguesTip}>
-            <Ionicons name="flame" size={14} color={theme.colors.accent} style={{ marginRight: 6 }} />
-            <Text style={styles.tonguesTipText}>
-              Pray in tongues. Pray in your understanding. Speak God&apos;s Word. Fight until the atmosphere shifts.
-            </Text>
-          </View>
-          <TouchableOpacity style={styles.gateBtn} onPress={goToName} activeOpacity={0.85}>
-            <Ionicons name="arrow-forward" size={15} color={theme.colors.onAccent} style={{ marginRight: 8 }} />
-            <Text style={styles.gateBtnText}>Enter the war room</Text>
-          </TouchableOpacity>
-        </Animated.View>
-      </SafeAreaView>
-    );
-  }
-
-  // ── NAME ─────────────────────────────────────────────────────────────────
-  if (phase === "name") {
+  // ── WELCOME & NAME ───────────────────────────────────────────────────────
+  if (phase === "welcome" || phase === "name") {
+    const isName = phase === "name";
     return (
       <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
         <KeyboardAvoidingView
-          style={styles.gatePage}
+          style={{ flex: 1 }}
           behavior={Platform.OS === "ios" ? "padding" : "height"}
-          keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 30}
         >
-          <Animated.View style={[{ width: "100%" }, { opacity: pageFade }]}>
-            <View style={styles.gateBadgeWrap}>
-              <Ionicons name="person" size={26} color={theme.colors.accent} />
-            </View>
-            <Text style={styles.gateEyebrow}>ONE MORE THING</Text>
-            <Text style={styles.gateTitle}>Who is going{"\n"}to war?</Text>
-            <Text style={styles.gateBody}>
-              Your name will be woven into every declaration — because these words are not generic. They are yours.
-            </Text>
-            <TextInput
-              style={styles.nameInput}
-              placeholder="Enter your name..."
-              placeholderTextColor={theme.colors.textFaint}
-              value={inputValue}
-              onChangeText={setInputValue}
-              autoCapitalize="words"
-              returnKeyType="done"
-              onSubmitEditing={saveName}
-              autoFocus
-            />
-            <TouchableOpacity style={styles.gateBtn} onPress={saveName} activeOpacity={0.85}>
-              <Ionicons name="flash" size={14} color={theme.colors.onAccent} style={{ marginRight: 8 }} />
-              <Text style={styles.gateBtnText}>I&apos;m ready to fight</Text>
-            </TouchableOpacity>
-          </Animated.View>
+          <ScrollView contentContainerStyle={styles.gatePage} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <Animated.View style={{ opacity: pageFade }}>
+              <View style={styles.gateMark}>
+                <Ionicons name={isName ? "person-outline" : "shield-outline"} size={24} color={theme.colors.gold} />
+              </View>
+              <Text style={styles.gateEyebrow}>{isName ? "ONE MORE THING" : "THE WAR ROOM"}</Text>
+              <Text style={styles.gateTitle}>{isName ? "Who is going to war?" : "Fight with the Word"}</Text>
+
+              {isName ? (
+                <>
+                  <Text style={styles.gateBody}>
+                    Your name is spoken into every declaration, because these words are yours.
+                  </Text>
+                  <TextInput
+                    style={styles.nameInput}
+                    placeholder="Your name"
+                    placeholderTextColor={theme.colors.textFaint}
+                    value={inputValue}
+                    onChangeText={setInputValue}
+                    autoCapitalize="words"
+                    returnKeyType="done"
+                    onSubmitEditing={saveName}
+                    autoFocus
+                  />
+                  <TouchableOpacity
+                    style={[styles.primaryBtn, !inputValue.trim() && { opacity: 0.4 }]}
+                    onPress={saveName}
+                    disabled={!inputValue.trim()}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.primaryBtnText}>Continue</Text>
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.gateBody}>
+                    Fear, lust, addiction, depression, confusion. Every battle you carry has already been answered
+                    by the Word of God. Find that Word here, speak it out loud, and let it do what it was sent to do.
+                  </Text>
+                  <View style={styles.quote}>
+                    <Text style={styles.quoteText}>
+                      So shall my word be that goeth forth out of my mouth: it shall not return unto me void.
+                    </Text>
+                    <Text style={styles.quoteRef}>ISAIAH 55:11</Text>
+                  </View>
+                  <TouchableOpacity style={styles.primaryBtn} onPress={goToName} activeOpacity={0.85}>
+                    <Text style={styles.primaryBtnText}>Enter the War Room</Text>
+                    <Ionicons name="arrow-forward" size={17} color={theme.colors.onAccent} />
+                  </TouchableOpacity>
+                </>
+              )}
+            </Animated.View>
+          </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
     );
   }
 
+  const books = booksByIssue[selected.recommendedReadingKey || selected.title] ?? [];
+  const nextIndex = battleIndex + 1 < battleCards.length ? battleIndex + 1 : null;
+
   // ── MAIN ─────────────────────────────────────────────────────────────────
   return (
-    <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
-      <Animated.View style={[{ flex: 1 }, { opacity: pageFade }]}>
-
-        {/* Header */}
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <Text style={styles.eyebrow}>WAR WITH THE WORD</Text>
-            <Text style={styles.title}>Fight with Faith</Text>
-          </View>
-          <View style={styles.headerBadge}>
-            <Ionicons name="book" size={20} color={theme.colors.accent} />
-          </View>
-        </View>
-
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-
-          {/* Name tag */}
-          <View style={styles.nameTagRow}>
-            <Ionicons name="person-circle" size={15} color={theme.colors.accent} />
-            <Text style={styles.nameTag}>
-              Fighting as <Text style={styles.nameTagBold}>{userName}</Text>
-            </Text>
-            <TouchableOpacity
-              hitSlop={12}
-              onPress={() => {
-                setInputValue(userName);
-                fadeOut(pageFade, 200).start(() => setPhase("name"));
-              }}
-            >
-              <Text style={styles.nameChange}>Change</Text>
+    <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
+      <Animated.View style={{ flex: 1, opacity: pageFade }}>
+        {/* Top bar */}
+        {open ? (
+          <View style={styles.topBar}>
+            <TouchableOpacity style={styles.backBtn} onPress={closeBattle} hitSlop={8} accessibilityRole="button">
+              <Ionicons name="chevron-back" size={20} color={theme.colors.textPrimary} />
+              <Text style={styles.backText}>All battles</Text>
             </TouchableOpacity>
-          </View>
-
-          {/* Hero card */}
-          <View style={styles.heroCard}>
-            <Text style={styles.heroEyebrow}>THIS IS NOT A QUIET PLACE</Text>
-            <Text style={styles.heroTitle}>Some battles are only won out loud</Text>
-            <Text style={styles.heroBody}>
-              Whatever has been silently choking you was never stronger than the Word that made you.
-              Stop absorbing the attack — start firing back.
-            </Text>
-            <View style={styles.heroHintRow}>
-              <Ionicons name="sparkles" size={14} color={theme.colors.textPrimary} />
-              <Text style={styles.heroHint}>
-                Pray in tongues. Pray in your understanding. Declare the Word. Stand until it breaks.
-              </Text>
-            </View>
-          </View>
-
-          {/* Section label */}
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionLabel}>CHOOSE YOUR BATTLE</Text>
-            <Text style={styles.sectionSub}>
-              {battleIndex + 1} of {battleCards.length} · use the arrows
+            <Text style={styles.topCount}>
+              {String(battleIndex + 1).padStart(2, "0")} / {battleCards.length}
             </Text>
           </View>
+        ) : (
+          <View style={styles.header}>
+            <Text style={styles.eyebrow}>WAR WITH THE WORD</Text>
+            <Text style={styles.title}>War Room</Text>
+          </View>
+        )}
 
-          {/* Battle content structured into multiple sections */}
-          <Animated.View style={{ opacity: cardFade, transform: [{ translateX: cardSlide }] }}>
-
-            {/* Intro */}
-            <View style={styles.sectionSurface}>
-              <View style={styles.battleHeaderRow}>
-                <View style={[styles.battleIconCircleSmall, isSpeaking && styles.battleIconCircleActive]}>
-                  <Ionicons name={selected.icon as any} size={28} color={isSpeaking ? theme.colors.onAccent : theme.colors.accent} />
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+          {!open ? (
+            <>
+              {/* Identity */}
+              <View style={styles.identity}>
+                <View style={styles.identityAvatar}>
+                  <Text style={styles.identityInitial}>{(userName || "W").charAt(0).toUpperCase()}</Text>
                 </View>
-                <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={styles.battleTitle}>{selected.title}</Text>
-                  <Text style={styles.battleVerseSmall}>{selected.verse}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.identityLabel}>Fighting as</Text>
+                  <Text style={styles.identityName} numberOfLines={1}>{userName}</Text>
                 </View>
-                <View style={{ width: 72, alignItems: 'flex-end' }}>
-                  <Text style={styles.navCount}>BATTLE {String(battleIndex + 1).padStart(2, '0')} / {battleCards.length}</Text>
-                </View>
+                <TouchableOpacity
+                  style={styles.ghostBtn}
+                  onPress={() => {
+                    setInputValue(userName);
+                    fadeOut(pageFade, 200).start(() => setPhase("name"));
+                  }}
+                >
+                  <Text style={styles.ghostBtnText}>Change</Text>
+                </TouchableOpacity>
               </View>
 
-              {selected.description ? <Text style={styles.battleIntro}>{selected.description}</Text> : null}
-            </View>
+              {/* Intro */}
+              <Text style={styles.lead}>
+                Some battles are only won out loud. Choose what you are facing and fight it with Scripture.
+              </Text>
 
-            {/* How to fight */}
-            {selected.howToFight && selected.howToFight.length > 0 && (
-              <View style={styles.sectionSurface}>
-                <Text style={styles.sectionHeading}>HOW TO FIGHT</Text>
-                {selected.howToFight.map((s, i) => (
-                  <View key={i} style={styles.howRow}>
-                    <View style={styles.howIndex}><Text style={styles.howIndexText}>{String(i + 1).padStart(2, '0')}</Text></View>
-                    <Text style={styles.howText}>{s}</Text>
-                  </View>
+              {/* Battle list */}
+              <Text style={styles.listLabel}>CHOOSE YOUR BATTLE</Text>
+              <View style={styles.grid}>
+                {battleCards.map((b, i) => (
+                  <Pressable
+                    key={b.title}
+                    onPress={() => openBattle(i)}
+                    style={({ pressed }) => [styles.tile, pressed && styles.tilePressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel={b.title}
+                  >
+                    <View style={styles.tileIcon}>
+                      <Ionicons name={b.icon as never} size={19} color={theme.colors.textPrimary} />
+                    </View>
+                    <Text style={styles.tileTitle} numberOfLines={2}>{b.title}</Text>
+                    <Text style={styles.tileRef} numberOfLines={1}>{b.verse}</Text>
+                  </Pressable>
                 ))}
               </View>
-            )}
 
-            {/* Scriptures to fight with (limit 3) */}
-            <View style={styles.sectionSurface}>
-              <Text style={styles.sectionHeading}>SCRIPTURES TO FIGHT WITH</Text>
-              <Text style={styles.battleScripture}>&quot;{selected.scripture}&quot;</Text>
-              {selected.scriptures && selected.scriptures.slice(0, 3).map((sc, idx) => (
-                <View key={sc.reference + idx} style={styles.scriptureRow}>
-                  <Text style={styles.scriptureIndex}>{String(idx + 1).padStart(2, '0')}</Text>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.scriptureRef}>{sc.reference}</Text>
-                    {/* If text is available include it, otherwise the app may later resolve from DB */}
-                    {sc.text ? (
-                      <Text style={styles.scriptureText}>&quot;{sc.text}&quot;</Text>
-                    ) : (
-                      resolvedScriptures[sc.reference] ? (
-                        <Text style={styles.scriptureText}>&quot;{resolvedScriptures[sc.reference]}&quot;</Text>
-                      ) : (
-                        <Text style={[styles.scriptureText, { color: theme.colors.textDisabled }]}>Loading…</Text>
-                      )
-                    )}
-                  </View>
-                </View>
-              ))}
-            </View>
-
-            {/* Declare */}
-            <View style={styles.sectionSurface}>
-              <Text style={styles.sectionHeading}>DECLARE THIS</Text>
-              <Text style={styles.battleDecl}>{`In the name of Jesus, I, ${userName || "warrior"}, decree and declare: ${selected.declaration(userName)}`}</Text>
-
-              <TouchableOpacity
-                style={[styles.declareBtn, isSpeaking && styles.declareBtnActive, { marginTop: 12 }]}
-                onPress={handleDeclare}
-                activeOpacity={0.85}
-              >
-                <Ionicons name={isSpeaking ? "stop" : "mic"} size={16} color={isSpeaking ? theme.colors.onAccent : theme.colors.textPrimary} style={{ marginRight: 8 }} />
-                <Text style={[styles.declareBtnText, isSpeaking && styles.declareBtnTextActive]}>
-                  {isSpeaking ? "STOP DECLARATION" : "DECLARE THIS NOW"}
+              {/* Pray in the Spirit */}
+              <View style={styles.note}>
+                <Text style={styles.noteTitle}>Pray in the Spirit</Text>
+                <Text style={styles.noteBody}>
+                  Before or after you declare, pray in tongues and pray with understanding. You are not fighting
+                  alone: the Spirit helps our infirmities and intercedes for us.
                 </Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Pray */}
-            {selected.prayer && (
-              <View style={styles.sectionSurface}>
-                <Text style={styles.sectionHeading}>PRAY THROUGH IT</Text>
-                <Text style={styles.warPrayerText}>{selected.prayer}</Text>
+                <Text style={styles.noteRef}>ROMANS 8:26 · JUDE 1:20</Text>
               </View>
-            )}
-
-            {/* Fast & Seek God */}
-            {selected.fasting && (
-              <View style={styles.sectionSurface}>
-                <Text style={styles.sectionHeading}>FAST & SEEK GOD</Text>
-                <Text style={styles.warPrayerText}>{selected.fasting}</Text>
+            </>
+          ) : (
+            <Animated.View style={{ opacity: detailFade }}>
+              {/* Title */}
+              <View style={styles.battleHead}>
+                <View style={styles.battleIcon}>
+                  <Ionicons name={selected.icon as never} size={24} color={theme.colors.gold} />
+                </View>
+                <Text style={styles.battleTitle}>{selected.title}</Text>
+                {selected.description ? <Text style={styles.battleDesc}>{selected.description}</Text> : null}
               </View>
-            )}
 
-            {/* Heart check */}
-            {selected.repentance && (
-              <View style={styles.sectionSurface}>
-                <Text style={styles.sectionHeading}>HEART CHECK</Text>
-                <Text style={styles.warPrayerText}>{selected.repentance}</Text>
+              {/* Key verse */}
+              <View style={styles.quote}>
+                <Text style={styles.quoteText}>{selected.scripture}</Text>
+                <Text style={styles.quoteRef}>{selected.verse.toUpperCase()}</Text>
               </View>
-            )}
 
-            {/* Prayer prompt (random) — sits before recommended reading */}
-            <View style={styles.sectionSurface}>
-              <Text style={styles.sectionHeading}>PRAYER TIP</Text>
-              <Text style={styles.warPrayerText}>{prayerPrompts[promptIndex]}</Text>
-            </View>
+              {/* Declaration */}
+              <View style={styles.declCard}>
+                <Text style={styles.declEyebrow}>DECLARE THIS</Text>
+                <Text style={styles.declText}>{declaration}</Text>
+                <TouchableOpacity style={styles.declBtn} onPress={handleDeclare} activeOpacity={0.85}>
+                  <Ionicons name={isSpeaking ? "stop" : "volume-high"} size={17} color="#111111" />
+                  <Text style={styles.declBtnText}>{isSpeaking ? "Stop" : "Declare it aloud"}</Text>
+                </TouchableOpacity>
+              </View>
 
-            {/* Recommended reading */}
-            <View style={styles.sectionSurface}>
-              <Text style={styles.sectionHeading}>RECOMMENDED READING</Text>
-              {booksByIssue[selected.recommendedReadingKey || selected.title] ? (
-                booksByIssue[selected.recommendedReadingKey || selected.title].slice(0, 3).map((b, i) => (
-                  <View key={b} style={styles.bookRow}>
-                    <Text style={styles.bookTitle}>{b}</Text>
-                  </View>
-                ))
-              ) : (
-                <Text style={styles.warPrayerText}>No recommended books for this battle.</Text>
+              {/* How to fight */}
+              {selected.howToFight && selected.howToFight.length > 0 && (
+                <Section title="How to fight" styles={styles}>
+                  {selected.howToFight.map((step, i) => (
+                    <View key={i} style={styles.step}>
+                      <Text style={styles.stepNum}>{i + 1}</Text>
+                      <Text style={styles.stepText}>{step}</Text>
+                    </View>
+                  ))}
+                </Section>
               )}
-            </View>
 
-          </Animated.View>
+              {/* More scriptures */}
+              {selected.scriptures.length > 1 && (
+                <Section title="Scriptures to stand on" styles={styles}>
+                  {selected.scriptures.slice(1, 4).map((sc) => {
+                    const text = sc.text ?? resolvedScriptures[sc.reference];
+                    return (
+                      <View key={sc.reference} style={styles.verseRow}>
+                        <Text style={styles.verseRef}>{sc.reference}</Text>
+                        <Text style={[styles.verseText, !text && { color: theme.colors.textFaint }]}>
+                          {text ?? "Loading…"}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </Section>
+              )}
 
-          {/* Prev / Next */}
-          <View style={styles.navRow}>
-            <TouchableOpacity
-              style={[styles.navBtn, battleIndex === 0 && styles.navBtnDisabled]}
-              onPress={goPrev}
-              disabled={battleIndex === 0}
-              activeOpacity={0.75}
-            >
-              <Ionicons name="chevron-back" size={16} color={battleIndex === 0 ? theme.colors.textDisabled : theme.colors.accent} />
-              <Text style={[styles.navBtnText, battleIndex === 0 && styles.navBtnTextDisabled]}>Previous</Text>
-            </TouchableOpacity>
+              {selected.prayer ? (
+                <Section title="Pray through it" styles={styles}>
+                  <Text style={styles.body}>{selected.prayer}</Text>
+                </Section>
+              ) : null}
 
-            <Text style={styles.navCount}>{battleIndex + 1} / {battleCards.length}</Text>
+              {selected.fasting ? (
+                <Section title="Fast and seek God" styles={styles}>
+                  <Text style={styles.body}>{selected.fasting}</Text>
+                </Section>
+              ) : null}
 
-            <TouchableOpacity
-              style={[styles.navBtn, battleIndex === battleCards.length - 1 && styles.navBtnDisabled]}
-              onPress={goNext}
-              disabled={battleIndex === battleCards.length - 1}
-              activeOpacity={0.75}
-            >
-              <Text style={[styles.navBtnText, battleIndex === battleCards.length - 1 && styles.navBtnTextDisabled]}>Next</Text>
-              <Ionicons name="chevron-forward" size={16} color={battleIndex === battleCards.length - 1 ? theme.colors.textDisabled : theme.colors.accent} />
-            </TouchableOpacity>
-          </View>
+              {selected.repentance ? (
+                <Section title="Heart check" styles={styles}>
+                  <Text style={styles.body}>{selected.repentance}</Text>
+                </Section>
+              ) : null}
 
-          {/* Pray tip */}
-          <View style={styles.prayTipRow}>
-            <Ionicons name="mic" size={13} color={theme.colors.accent} style={{ marginRight: 6 }} />
-            <Text style={styles.prayTipText}>
-              Tap &quot;Declare this now&quot; and pray — don&apos;t rush it.
-            </Text>
-          </View>
+              <View style={styles.tip}>
+                <Ionicons name="time-outline" size={18} color={theme.colors.gold} />
+                <Text style={styles.tipText}>{prayerPrompts[promptIndex]}</Text>
+              </View>
 
-          {/* Tongues card */}
-          <View style={styles.tonguesCard}>
-            <View style={styles.tonguesCardRow}>
-              <Ionicons name="flame" size={15} color={theme.colors.accent} style={{ marginRight: 8 }} />
-              <Text style={styles.tonguesCardTitle}>Pray in the Spirit</Text>
-            </View>
-            <Text style={styles.tonguesCardText}>
-              Before or after you declare — pray in tongues. Pray in your understanding.
-              Let the Holy Spirit intercede through you. You are not fighting alone: the Spirit of God
-              fights with you and through you. Speak until the atmosphere shifts.
-            </Text>
-            <Text style={styles.tonguesCardRef}>Romans 8:26 · Jude 1:20 · 1 Corinthians 14:4</Text>
-          </View>
+              {books.length > 0 && (
+                <Section title="Further reading" styles={styles}>
+                  {books.slice(0, 3).map((b) => {
+                    const [bookTitle, author] = b.split(" — ");
+                    return (
+                      <View key={b} style={styles.book}>
+                        <View style={styles.bookSpine} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.bookTitle}>{bookTitle}</Text>
+                          {author ? <Text style={styles.bookAuthor}>{author}</Text> : null}
+                        </View>
+                      </View>
+                    );
+                  })}
+                </Section>
+              )}
 
-
-
+              {nextIndex !== null && (
+                <Pressable
+                  onPress={() => openBattle(nextIndex)}
+                  style={({ pressed }) => [styles.nextCard, pressed && styles.tilePressed]}
+                  accessibilityRole="button"
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.nextLabel}>NEXT BATTLE</Text>
+                    <Text style={styles.nextTitle}>{battleCards[nextIndex].title}</Text>
+                  </View>
+                  <Ionicons name="arrow-forward" size={20} color={theme.colors.textPrimary} />
+                </Pressable>
+              )}
+            </Animated.View>
+          )}
 
           <View style={{ height: 150 }} />
         </ScrollView>
@@ -548,158 +522,181 @@ export default function WarScreen() {
   );
 }
 
+function Section({ title, styles, children }: { title: string; styles: ReturnType<typeof createStyles>; children: React.ReactNode }) {
+  return (
+    <View style={styles.section}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      {children}
+    </View>
+  );
+}
+
 function createStyles(theme: Theme) {
   const c = theme.colors;
+  const dark = theme.scheme === "dark";
+  const PAD = 22;
+
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: c.bgBase },
 
-    gatePage: { flex: 1, paddingHorizontal: 28, justifyContent: "center" },
-    gateBadgeWrap: {
-      width: 56, height: 56, borderRadius: 28,
-      backgroundColor: c.tint,
-      alignItems: "center", justifyContent: "center", marginBottom: 22,
-    },
-    gateEyebrow: { color: c.accent, fontSize: 11, fontWeight: "700", letterSpacing: 2.8, marginBottom: 12 },
-    gateTitle: { fontFamily: fonts.serif, color: c.textPrimary, fontSize: 36, fontWeight: "700", lineHeight: 44, marginBottom: 18 },
-    gateQuote: { fontFamily: fonts.serif, fontStyle: "italic", color: c.textPrimary, fontSize: 17, lineHeight: 27, paddingLeft: 14, borderLeftWidth: 2, borderLeftColor: c.gold },
-    gateQuoteRef: { color: c.gold, fontSize: 10, fontWeight: "700", letterSpacing: 2, marginTop: 8, marginBottom: 22, paddingLeft: 16 },
-    gateBody: { color: c.textMuted, fontSize: 14, lineHeight: 23, marginBottom: 22 },
-    tonguesTip: {
-      flexDirection: "row", alignItems: "flex-start",
-      backgroundColor: c.tint,
-      borderRadius: 12, padding: 12,
-      borderWidth: 1, borderColor: c.border, marginBottom: 28,
-    },
-    tonguesTipText: { color: c.textMuted, fontSize: 13, lineHeight: 20, flex: 1 },
-    gateBtn: {
-      backgroundColor: c.accent, borderRadius: 14, paddingVertical: 15,
-      flexDirection: "row", alignItems: "center", justifyContent: "center",
-    },
-    gateBtnText: { color: c.onAccent, fontWeight: "800", fontSize: 15, letterSpacing: 0.5 },
-    nameInput: {
-      backgroundColor: c.tint,
-      borderWidth: 1, borderColor: c.borderStrong,
-      borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14,
-      color: c.textPrimary, fontSize: 16, marginBottom: 14,
-    },
-
-    header: {
-      paddingHorizontal: 20, paddingTop: 8, paddingBottom: 10,
-      flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-    },
-    headerLeft: { gap: 2 },
-    eyebrow: { color: c.accent, fontSize: 11, fontWeight: "700", letterSpacing: 2.6 },
-    title: { fontFamily: fonts.serif, color: c.textPrimary, fontSize: 30, fontWeight: "700", marginTop: 2 },
-    headerBadge: {
-      width: 40, height: 40, borderRadius: 20,
-      backgroundColor: c.tint,
+    // Gate (welcome / name)
+    gatePage: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 28, paddingVertical: 40 },
+    gateMark: {
+      width: 52, height: 52, borderRadius: 26,
       alignItems: "center", justifyContent: "center",
-      borderWidth: 1, borderColor: c.border,
+      borderWidth: 1, borderColor: c.gold, marginBottom: 24,
     },
-
-    scroll: { flex: 1 },
-    scrollContent: { paddingHorizontal: 18, paddingBottom: 40 },
-
-    nameTagRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 },
-    nameTag: { color: c.textFaint, fontSize: 12, flex: 1 },
-    nameTagBold: { color: c.accent, fontWeight: "700" },
-    nameChange: { color: c.accent, fontSize: 11, fontWeight: "700", letterSpacing: 0.4 },
-
-    heroCard: {
-      backgroundColor: c.bgSurface, borderRadius: 20, padding: 16,
-      borderWidth: 1, borderColor: c.border, marginBottom: 16,
+    gateEyebrow: { fontSize: 11, fontWeight: "700", letterSpacing: 2.4, color: c.gold },
+    gateTitle: { fontFamily: fonts.serif, fontSize: 36, lineHeight: 42, fontWeight: "700", color: c.textPrimary, marginTop: 10 },
+    gateBody: { fontSize: 16, lineHeight: 25, color: c.textMuted, marginTop: 16 },
+    nameInput: {
+      marginTop: 28, height: 56, borderRadius: 16, paddingHorizontal: 18,
+      fontSize: 17, color: c.textPrimary,
+      backgroundColor: c.bgSurface, borderWidth: 1, borderColor: c.border,
     },
-    heroEyebrow: { color: c.accent, fontSize: 10, fontWeight: "700", letterSpacing: 2, marginBottom: 7 },
-    heroTitle: { fontFamily: fonts.serif, color: c.textPrimary, fontSize: 22, fontWeight: "700", lineHeight: 29, marginBottom: 8 },
-    heroBody: { color: c.textMuted, lineHeight: 21, fontSize: 13, marginBottom: 10 },
-    heroHintRow: { flexDirection: "row", alignItems: "flex-start", gap: 7 },
-    heroHint: { color: c.textFaint, fontSize: 12, flex: 1, lineHeight: 18 },
-
-    sectionHeader: {
-      flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12,
+    primaryBtn: {
+      marginTop: 28, height: 56, borderRadius: 16,
+      flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10,
+      backgroundColor: c.accent,
     },
-    sectionLabel: { color: c.accent, fontSize: 11, fontWeight: "700", letterSpacing: 1.6 },
-    sectionSub: { color: c.textFaint, fontSize: 11 },
+    primaryBtnText: { fontSize: 16, fontWeight: "700", color: c.onAccent },
 
-
-    battleIconCircleActive: { backgroundColor: c.tintActive, borderColor: c.tintActive },
-    battleTitle: { fontFamily: fonts.serif, color: c.textPrimary, fontSize: 28, fontWeight: "700", textAlign: "center", marginBottom: 4 },
-    battleVerse: { color: c.accent, fontSize: 12, fontWeight: "600", textAlign: "center", letterSpacing: 1, marginBottom: 14 },
-    battleDivider: { height: 1, backgroundColor: c.borderSubtle, marginBottom: 14 },
-    battleScriptureLabel: { color: c.textFaint, fontSize: 9, fontWeight: "700", letterSpacing: 2, marginBottom: 7 },
-    battleScripture: { color: c.textSecondary, fontSize: 14, fontStyle: "italic", lineHeight: 22, marginBottom: 14 },
-    battleDeclLabel: { color: c.textFaint, fontSize: 9, fontWeight: "700", letterSpacing: 2, marginBottom: 7 },
-    battleDecl: { color: c.textPrimary, fontSize: 15, lineHeight: 24, fontWeight: "500", marginBottom: 20 },
-
-    declareBtn: {
-      flexDirection: "row", alignItems: "center", justifyContent: "center",
-      backgroundColor: c.tint, paddingVertical: 14, borderRadius: 14,
-      borderWidth: 1, borderColor: c.border,
+    // Headers
+    header: { paddingHorizontal: PAD, paddingTop: 8, paddingBottom: 6 },
+    eyebrow: { fontSize: 11, fontWeight: "700", letterSpacing: 2.4, color: c.gold },
+    title: { fontFamily: fonts.serif, fontSize: 32, fontWeight: "700", color: c.textPrimary, marginTop: 4 },
+    topBar: {
+      flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+      paddingHorizontal: PAD - 6, paddingTop: 6, paddingBottom: 6,
     },
-    declareBtnActive: { backgroundColor: c.tintActive, borderColor: c.tintActive },
-    declareBtnText: { color: c.textPrimary, fontSize: 14, fontWeight: "800", letterSpacing: 0.6 },
-    declareBtnTextActive: { color: c.onAccent },
+    backBtn: { flexDirection: "row", alignItems: "center", gap: 2, paddingVertical: 8, paddingRight: 8 },
+    backText: { fontSize: 16, fontWeight: "600", color: c.textPrimary },
+    topCount: { fontSize: 12, fontWeight: "700", letterSpacing: 1.4, color: c.textFaint, marginRight: 6 },
 
-    navRow: {
-      flexDirection: "row", alignItems: "center",
-      justifyContent: "space-between", marginBottom: 18,
-    },
-    navBtn: {
-      flexDirection: "row", alignItems: "center", gap: 4,
-      paddingHorizontal: 14, paddingVertical: 10,
-      borderRadius: 10, backgroundColor: c.tint,
-      borderWidth: 1, borderColor: c.border,
-    },
-    navBtnDisabled: { opacity: 0.3 },
-    navBtnText: { color: c.accent, fontSize: 13, fontWeight: "700" },
-    navBtnTextDisabled: { color: c.textDisabled },
-    navCount: { color: c.textFaint, fontSize: 12, fontWeight: "600" },
+    scrollContent: { paddingHorizontal: PAD, paddingTop: 12 },
 
-    prayTipRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 4, marginBottom: 16 },
-    prayTipText: { color: c.textFaint, fontSize: 12, lineHeight: 18, flex: 1, fontStyle: "italic" },
-
-    tonguesCard: {
-      backgroundColor: c.bgSunken, borderRadius: 16, padding: 16,
-      borderWidth: 1, borderColor: c.border, marginBottom: 12,
-    },
-    tonguesCardRow: { flexDirection: "row", alignItems: "center", marginBottom: 8 },
-    tonguesCardTitle: { color: c.textPrimary, fontSize: 14, fontWeight: "700" },
-    tonguesCardText: { color: c.textFaint, lineHeight: 21, fontSize: 13, marginBottom: 8 },
-    tonguesCardRef: { color: c.textFaint, fontSize: 10, letterSpacing: 1 },
-
-    // New war sections
-    sectionSurface: {
+    // List view
+    identity: {
+      flexDirection: "row", alignItems: "center", gap: 14,
+      padding: 14, borderRadius: 18,
       backgroundColor: c.bgSurface,
-      borderRadius: 14,
-      padding: 14,
-      borderWidth: 1,
-      borderColor: c.border,
-      marginBottom: 12,
     },
-    battleHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-    battleIconCircleSmall: {
-      width: 56, height: 56, borderRadius: 28,
-      backgroundColor: c.tint, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: c.borderStrong,
+    identityAvatar: {
+      width: 44, height: 44, borderRadius: 22,
+      alignItems: "center", justifyContent: "center",
+      backgroundColor: c.accent,
     },
-    battleVerseSmall: { color: c.accent, fontSize: 12, fontWeight: '600' },
-    battleIntro: { color: c.textMuted, fontSize: 13, lineHeight: 20, marginTop: 6 },
-    sectionHeading: { color: c.textPrimary, fontSize: 13, fontWeight: '800', marginBottom: 8 },
-    howRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 10 },
-    howIndex: { width: 36, height: 36, borderRadius: 8, backgroundColor: c.tint, alignItems: 'center', justifyContent: 'center', marginRight: 10 },
-    howIndexText: { color: c.onAccent, fontWeight: '800' },
-    howText: { color: c.textPrimary, flex: 1 },
-    scriptureRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 10 },
-    scriptureIndex: { width: 28, color: c.accent, fontWeight: '800', marginRight: 8 },
-    scriptureRef: { color: c.textFaint, fontSize: 12, marginBottom: 4 },
-    scriptureText: { color: c.textSecondary, fontStyle: 'italic', lineHeight: 20 },
-    bookRow: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
-    bookTitle: { color: c.textSecondary },
+    identityInitial: { fontFamily: fonts.serif, fontSize: 20, fontWeight: "700", color: c.onAccent },
+    identityLabel: { fontSize: 12, color: c.textMuted },
+    identityName: { fontSize: 17, fontWeight: "700", color: c.textPrimary, marginTop: 1 },
+    ghostBtn: {
+      paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
+      borderWidth: 1, borderColor: c.border, backgroundColor: c.bgElevated,
+    },
+    ghostBtnText: { fontSize: 13, fontWeight: "600", color: c.textPrimary },
 
-    warPrayerCard: {
-      backgroundColor: c.bgSunken, borderRadius: 16, padding: 16,
+    lead: { fontFamily: fonts.serif, fontSize: 20, lineHeight: 30, color: c.textPrimary, marginTop: 26 },
+    listLabel: { fontSize: 11, fontWeight: "700", letterSpacing: 2.2, color: c.textMuted, marginTop: 30, marginBottom: 14 },
+    grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 },
+    tile: {
+      width: "48.4%",
+      minHeight: 124,
+      padding: 16,
+      borderRadius: 20,
+      backgroundColor: c.bgElevated,
+      borderWidth: 1,
+      borderColor: c.borderSubtle,
+      justifyContent: "space-between",
+      shadowColor: "#000",
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: dark ? 0 : 0.04,
+      shadowRadius: 8,
+    },
+    tilePressed: { opacity: 0.7, transform: [{ scale: 0.98 }] },
+    tileIcon: {
+      width: 38, height: 38, borderRadius: 12,
+      alignItems: "center", justifyContent: "center",
+      backgroundColor: c.bgSurface,
+    },
+    tileTitle: { fontSize: 16, lineHeight: 21, fontWeight: "700", color: c.textPrimary, marginTop: 16 },
+    tileRef: { fontSize: 12, color: c.textMuted, marginTop: 3 },
+
+    note: {
+      marginTop: 28, paddingTop: 24,
+      borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border,
+    },
+    noteTitle: { fontFamily: fonts.serif, fontSize: 20, fontWeight: "700", color: c.textPrimary },
+    noteBody: { fontSize: 15, lineHeight: 23, color: c.textMuted, marginTop: 8 },
+    noteRef: { fontSize: 11, fontWeight: "700", letterSpacing: 1.6, color: c.gold, marginTop: 12 },
+
+    // Battle view
+    battleHead: { paddingTop: 8 },
+    battleIcon: {
+      width: 52, height: 52, borderRadius: 26,
+      alignItems: "center", justifyContent: "center",
+      borderWidth: 1, borderColor: c.gold,
+    },
+    battleTitle: { fontFamily: fonts.serif, fontSize: 38, lineHeight: 44, fontWeight: "700", color: c.textPrimary, marginTop: 18 },
+    battleDesc: { fontSize: 16, lineHeight: 25, color: c.textMuted, marginTop: 10 },
+
+    quote: { marginTop: 26, paddingLeft: 18, borderLeftWidth: 2, borderLeftColor: c.gold },
+    quoteText: { fontFamily: fonts.serif, fontStyle: "italic", fontSize: 20, lineHeight: 31, color: c.textPrimary },
+    quoteRef: { fontSize: 11, fontWeight: "700", letterSpacing: 1.8, color: c.gold, marginTop: 12 },
+
+    // Light: a black card. Dark: a raised card edged in gold.
+    declCard: {
+      marginTop: 30, padding: 22, borderRadius: 24,
+      backgroundColor: dark ? c.bgElevated : "#111111",
+      borderWidth: dark ? 1 : 0,
+      borderColor: dark ? "rgba(226,189,98,0.45)" : "transparent",
+    },
+    declEyebrow: { fontSize: 11, fontWeight: "700", letterSpacing: 2.2, color: dark ? c.gold : "#D9B45A" },
+    declText: { fontFamily: fonts.serif, fontSize: 19, lineHeight: 30, color: "#F5F5F5", marginTop: 12 },
+    declBtn: {
+      marginTop: 20, height: 52, borderRadius: 16,
+      flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9,
+      backgroundColor: dark ? c.gold : "#FFFFFF",
+    },
+    declBtnText: { fontSize: 15, fontWeight: "700", color: "#111111" },
+
+    section: {
+      marginTop: 34, paddingTop: 26,
+      borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border,
+    },
+    sectionTitle: { fontFamily: fonts.serif, fontSize: 22, fontWeight: "700", color: c.textPrimary, marginBottom: 16 },
+    body: { fontSize: 16, lineHeight: 26, color: c.textSecondary },
+
+    step: { flexDirection: "row", gap: 14, marginBottom: 16 },
+    stepNum: {
+      width: 28, height: 28, borderRadius: 14, overflow: "hidden",
+      textAlign: "center", lineHeight: 28,
+      fontSize: 13, fontWeight: "700", color: c.textPrimary,
+      backgroundColor: c.bgSurface,
+    },
+    stepText: { flex: 1, fontSize: 16, lineHeight: 25, color: c.textSecondary, paddingTop: 2 },
+
+    verseRow: { marginBottom: 20 },
+    verseRef: { fontSize: 12, fontWeight: "700", letterSpacing: 1.4, color: c.gold, textTransform: "uppercase" },
+    verseText: { fontFamily: fonts.serif, fontSize: 17, lineHeight: 27, color: c.textPrimary, marginTop: 6 },
+
+    tip: {
+      flexDirection: "row", gap: 12, alignItems: "flex-start",
+      marginTop: 34, padding: 18, borderRadius: 18,
+      backgroundColor: c.bgSurface,
+    },
+    tipText: { flex: 1, fontSize: 15, lineHeight: 23, color: c.textSecondary },
+
+    book: { flexDirection: "row", gap: 14, alignItems: "center", marginBottom: 16 },
+    bookSpine: { width: 4, height: 40, borderRadius: 2, backgroundColor: c.gold },
+    bookTitle: { fontSize: 15, lineHeight: 21, fontWeight: "600", color: c.textPrimary },
+    bookAuthor: { fontSize: 13, color: c.textMuted, marginTop: 2 },
+
+    nextCard: {
+      marginTop: 30, padding: 20, borderRadius: 20,
+      flexDirection: "row", alignItems: "center",
       borderWidth: 1, borderColor: c.border,
     },
-    warPrayerTitle: { color: c.textPrimary, fontSize: 15, fontWeight: "700", marginBottom: 8 },
-    warPrayerText: { color: c.textFaint, lineHeight: 22, fontSize: 13 },
+    nextLabel: { fontSize: 11, fontWeight: "700", letterSpacing: 2, color: c.textMuted },
+    nextTitle: { fontFamily: fonts.serif, fontSize: 22, fontWeight: "700", color: c.textPrimary, marginTop: 4 },
   });
 }

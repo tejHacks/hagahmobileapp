@@ -68,7 +68,7 @@ export async function scheduleDeclarationsForPeriods(
     for (const slot of periods) {
       const id = await N.scheduleNotificationAsync({
         content: {
-          title: "✦ Time to Hagah",
+          title: "Time to Hagah",
           body: PERIOD_MESSAGES[slot.period],
           sound: true,
           data: { period: slot.period, hour: slot.hour, minute: slot.minute },
@@ -106,7 +106,7 @@ export async function sendTestNotificationIn10Seconds(): Promise<string | null> 
     if (!granted) return null;
     const id = await Notifications.scheduleNotificationAsync({
       content: {
-        title: "✦ Time to Hagah",
+        title: "Time to Hagah",
         body: PERIOD_MESSAGES.morning,
         sound: true,
         data: { test: true },

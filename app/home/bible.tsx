@@ -9,7 +9,8 @@ import BooksGrid from "../../components/bible/BooksGrid";
 import ChaptersGrid from "../../components/bible/ChaptersGrid";
 import ReaderContent from "../../components/bible/ReaderContent";
 import ReadingSettingsModal, { FONT_SIZES } from "../../components/bible/ReadingSettingsModal";
-import SelectionBar from "../../components/bible/SelectionBar";
+import NoteEditor, { type NoteDraft } from "../../components/bible/NoteEditor";
+import VerseActionSheet from "../../components/bible/VerseActionSheet";
 import StrongsModal from "../../components/bible/StrongsModal";
 import TutorialModal from "../../components/bible/TutorialModal";
 import { Theme, useTheme } from "../../components/themes/theme";
@@ -23,6 +24,7 @@ import {
   prefetchChapter,
 } from "../../data/bible";
 import { lookupStrongs, type StrongsEntry } from "../../utils/strongs";
+import { getChapterMarks, updateMark, type HighlightColor, type MarkChange, type VerseMark } from "../../utils/verseMarks";
 
 const LAST_POSITION_KEY = "hagah_bible_last_position";
 const TUTORIAL_SEEN_KEY = "hagah_bible_seen_tutorial";
@@ -54,6 +56,8 @@ export default function BibleScreen() {
   const [showSettings, setShowSettings] = useState(false);
   const [fontSize, setFontSizeState] = useState<number>(19);
   const [showStrongs, setShowStrongsState] = useState<boolean>(false);
+  const [marks, setMarks] = useState<Record<string, VerseMark>>({});
+  const [noteVerse, setNoteVerse] = useState<string | null>(null);
 
   // ── reading preferences survive restarts ───────────────────────────────
   useEffect(() => {
@@ -138,11 +142,16 @@ export default function BibleScreen() {
     setSelectedChapter(chapter);
     setSelectedVerse(null);
     setChapterData(null);
+    setMarks({});
     setPhase("reader");
     setLoading(true);
     try {
-      const data = await getChapterFromDb(bookId, chapter);
+      const [data, chapterMarks] = await Promise.all([
+        getChapterFromDb(bookId, chapter),
+        getChapterMarks(bookId, chapter).catch(() => ({})),
+      ]);
       setChapterData(data);
+      setMarks(chapterMarks);
       if (verse) setSelectedVerse(verse);
       const meta = getBookMeta(bookId);
       if (meta && chapter < meta.chapters) prefetchChapter(bookId, chapter + 1);
@@ -227,6 +236,42 @@ export default function BibleScreen() {
   const shareVerse = (vNum: string) => {
     Share.share({ message: `"${verseText(vNum)}" — ${verseRef(vNum)} (KJV)` }).catch(() => { });
   };
+
+  // ── highlights, notes and pins ───────────────────────────────────────
+  const applyMark = async (vNum: string, change: MarkChange) => {
+    if (!selectedBookId) return null;
+    const saved = await updateMark(
+      { book: selectedBookId, chapter: selectedChapter, verse: vNum, ref: verseRef(vNum), text: verseText(vNum) },
+      change,
+    );
+    setMarks((prev) => {
+      const next = { ...prev };
+      if (saved) next[vNum] = saved;
+      else delete next[vNum];
+      return next;
+    });
+    return saved;
+  };
+
+  const setHighlight = async (vNum: string, color: HighlightColor | null) => {
+    await applyMark(vNum, { color });
+    if (color) setSelectedVerse(null);
+  };
+
+  const togglePin = async (vNum: string) => {
+    const pinned = !marks[vNum]?.pinned;
+    await applyMark(vNum, { pinned });
+    showToast(pinned ? "Pinned" : "Removed from Pins");
+  };
+
+  const saveNote = async (vNum: string, draft: NoteDraft) => {
+    await applyMark(vNum, { note: draft.note, color: draft.color, pinned: draft.pinned });
+    setNoteVerse(null);
+    setSelectedVerse(null);
+    showToast(draft.note.trim() ? "Note saved" : "Note removed");
+  };
+
+  const openNote = useCallback((vNum: string) => setNoteVerse(vNum), []);
 
   const handleWordPress = useCallback((code: string) => {
     setStrongsModal({ code, entry: lookupStrongs(code) ?? null });
@@ -374,19 +419,38 @@ export default function BibleScreen() {
           theme={theme}
           fontSize={fontSize}
           showStrongs={showStrongs}
+          marks={marks}
+          onNotePress={openNote}
+          sheetOpen={!!selectedVerse}
         />
       )}
 
-      {selectedVerse && (
-        <SelectionBar
-          selectionRef={verseRef(selectedVerse)}
+      {selectedVerse && chapterData && (
+        <VerseActionSheet
+          verseRef={verseRef(selectedVerse)}
+          mark={marks[selectedVerse]}
+          onColor={(color) => void setHighlight(selectedVerse, color)}
+          onNote={() => setNoteVerse(selectedVerse)}
+          onTogglePin={() => void togglePin(selectedVerse)}
           onCopy={() => {
             copyVerse(selectedVerse);
             setSelectedVerse(null);
           }}
           onShare={() => shareVerse(selectedVerse)}
           onClose={() => setSelectedVerse(null)}
-          styles={styles}
+          theme={theme}
+        />
+      )}
+
+      {noteVerse && (
+        <NoteEditor
+          key={`${selectedBookId}.${selectedChapter}.${noteVerse}`}
+          visible
+          verseRef={verseRef(noteVerse)}
+          verseText={verseText(noteVerse)}
+          mark={marks[noteVerse]}
+          onSave={(draft) => void saveNote(noteVerse, draft)}
+          onClose={() => setNoteVerse(null)}
           theme={theme}
         />
       )}
@@ -432,7 +496,7 @@ function createStyles(theme: Theme) {
       justifyContent: "space-between",
       alignItems: "center",
     },
-    eyebrow: { color: c.accent, fontSize: 11, fontWeight: "700", letterSpacing: 2.6 },
+    eyebrow: { color: c.gold, fontSize: 11, fontWeight: "700", letterSpacing: 2.6 },
     title: { fontFamily: serif, color: c.textPrimary, fontSize: 26, fontWeight: "700", marginTop: 2 },
     headerBadgeRow: { flexDirection: "row", alignItems: "center", gap: 8 },
     iconBtn: {
@@ -543,18 +607,32 @@ function createStyles(theme: Theme) {
       borderRadius: 6,
     },
     verseSelected: {
-      backgroundColor: dark ? "rgba(140,207,184,0.14)" : "rgba(47,93,80,0.10)",
+      backgroundColor: dark ? "rgba(226,189,98,0.16)" : "rgba(154,114,36,0.12)",
     },
     verseNum: {
       fontFamily: Platform.select({ ios: "System", default: "sans-serif" }),
       color: c.accent,
       fontWeight: "700",
     },
+    verseHighlight: { paddingHorizontal: 6, marginHorizontal: -6, borderRadius: 6, overflow: "hidden" },
+    verseSelectedOutline: { borderWidth: 1.5, borderColor: c.textPrimary },
+    noteChip: {
+      flexDirection: "row",
+      gap: 10,
+      marginTop: -4,
+      marginBottom: 16,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      borderRadius: 14,
+      backgroundColor: c.bgSurface,
+    },
+    noteChipLabel: { fontSize: 10, fontWeight: "700", letterSpacing: 1.6, color: c.gold },
+    noteChipText: { fontSize: 14, lineHeight: 20, color: c.textSecondary, marginTop: 2 },
     italicWord: { fontStyle: "italic", color: c.textMuted },
     strongsWord: {
       textDecorationLine: "underline",
-      textDecorationStyle: "dotted",
-      textDecorationColor: c.accent,
+      textDecorationStyle: "solid",
+      textDecorationColor: c.textPrimary,
     },
 
     navRow: {
@@ -590,32 +668,6 @@ function createStyles(theme: Theme) {
       elevation: 6,
     },
     listenText: { color: c.onAccent, fontWeight: "700", fontSize: 14 },
-
-    // ── Floating selection bar ──
-    selectionBar: {
-      position: "absolute",
-      left: 16,
-      right: 16,
-      bottom: 88,
-      backgroundColor: c.bgElevated,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: c.border,
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      shadowColor: "#000",
-      shadowOpacity: 0.2,
-      shadowRadius: 12,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 8,
-    },
-    selectionRef: { fontFamily: serif, color: c.textPrimary, fontSize: 15, flex: 1, marginRight: 8 },
-    selectionActions: { flexDirection: "row", alignItems: "center", gap: 16 },
-    selectionBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-    selectionBtnText: { color: c.accent, fontSize: 13, fontWeight: "700" },
 
     // ── Modals ──
     modalOverlay: {

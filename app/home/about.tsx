@@ -145,7 +145,7 @@ export default function AboutScreen() {
     setCopied(true);
     setTimeout(() => setCopied(false), 3000);
     Alert.alert(
-      "Details Copied ✦",
+      "Details copied",
       "Bank details copied to clipboard. Thank you — may God bless your giving.",
       [{ text: "Amen 🙏" }],
     );

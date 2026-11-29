@@ -78,8 +78,8 @@ export default function ReadingSettingsModal({
                         <Switch
                             value={showStrongs}
                             onValueChange={setShowStrongs}
-                            trackColor={{ true: c.accent, false: c.bgSunken }}
-                            thumbColor={c.bgElevated}
+                            trackColor={{ true: c.gold, false: c.bgSunken }}
+                            thumbColor="#FFFFFF"
                         />
                     </View>
 

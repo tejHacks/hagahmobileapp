@@ -191,7 +191,7 @@ function createStyles(theme: Theme) {
       justifyContent: "center",
       marginBottom: 24,
     },
-    eyebrow: { fontSize: 12, fontWeight: "700", letterSpacing: 4, marginBottom: 12, color: c.accent },
+    eyebrow: { fontSize: 12, fontWeight: "700", letterSpacing: 4, marginBottom: 12, color: c.gold },
     title: { fontFamily: serif, fontSize: 32, fontWeight: "700", color: c.textPrimary, lineHeight: 40, marginBottom: 16 },
     body: { fontSize: 16, lineHeight: 25, color: c.textMuted, maxWidth: "94%" },
     dotsRow: { position: "absolute", bottom: 130, flexDirection: "row", alignSelf: "center", gap: 8 },

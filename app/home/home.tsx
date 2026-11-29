@@ -1,4 +1,3 @@
-import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
 import * as Clipboard from "expo-clipboard";
@@ -21,11 +20,11 @@ import { captureRef } from "react-native-view-shot";
 import { Theme, fonts, useTheme } from "../../components/themes/theme";
 import Navbar from "../../components/ui/Navbar";
 import ShareCard from "../../components/ui/ShareCard";
-import StreakCard from "../../components/ui/StreakCard";
+import StreakSheet from "../../components/ui/StreakCard";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { speakable } from "../../utils/speech";
 import { markToday } from "../../utils/streak";
 import { declarations } from "../../data/declarations";
-import { isBookmarked, toggleBookmark } from "../../utils/bookmarks";
 
 const TOTAL_READS = 5;
 const PLAY_STORE_URL =
@@ -77,10 +76,18 @@ const CARD_GRADIENTS: {
   name: string;
   colors: readonly [string, string, ...string[]];
 }[] = [
-  { name: "Sage", colors: ["#1F3B33", "#2F5D50"] },
-  { name: "Night", colors: ["#0F1312", "#24302B"] },
-  { name: "Ink", colors: ["#1D1B17", "#3D3A33"] },
-  { name: "Olive", colors: ["#2A2A1A", "#5A5A33"] },
+  { name: "Onyx", colors: ["#0A0A0B", "#2A2A2E"] },
+  { name: "Midnight", colors: ["#0B1020", "#1E2A44"] },
+  { name: "Ink", colors: ["#1A1A1A", "#3A3A3A"] },
+  { name: "Gold", colors: ["#2A2110", "#6B5320"] },
+];
+
+const TEXT_SIZE_KEY = "hagah_declaration_text_size";
+const TEXT_SIZES = [
+  { label: "Small", scale: 0.85 },
+  { label: "Medium", scale: 1 },
+  { label: "Large", scale: 1.15 },
+  { label: "Extra large", scale: 1.3 },
 ];
 
 function getDailyDeclaration(dayOffset = 0) {
@@ -102,7 +109,6 @@ function getDisplayDate(dayOffset: number) {
 }
 
 export default function HomeScreen() {
-  const router = useRouter();
   const { theme } = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
@@ -119,10 +125,28 @@ export default function HomeScreen() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentRead, setCurrentRead] = useState(0);
   const [copied, setCopied] = useState(false);
-  const [bookmarked, setBookmarked] = useState(false);
   const [showSounds, setShowSounds] = useState(false);
   const [activeSound, setActiveSound] = useState<number | null>(null);
   const [soundPlaying, setSoundPlaying] = useState(false);
+
+  const [sizeIdx, setSizeIdx] = useState(1);
+  const [showTextSize, setShowTextSize] = useState(false);
+  const scale = TEXT_SIZES[sizeIdx].scale;
+
+  useEffect(() => {
+    AsyncStorage.getItem(TEXT_SIZE_KEY)
+      .then((v) => {
+        const n = v == null ? NaN : Number(v);
+        if (n >= 0 && n < TEXT_SIZES.length) setSizeIdx(n);
+      })
+      .catch(() => { });
+  }, []);
+
+  const changeSize = (delta: number) => {
+    const next = Math.min(TEXT_SIZES.length - 1, Math.max(0, sizeIdx + delta));
+    setSizeIdx(next);
+    AsyncStorage.setItem(TEXT_SIZE_KEY, String(next)).catch(() => { });
+  };
 
   const [showGradientPicker, setShowGradientPicker] = useState(false);
   const [selectedGradientIdx, setSelectedGradientIdx] = useState(0);
@@ -132,17 +156,17 @@ export default function HomeScreen() {
   // copied to the clipboard, since the native share sheet only shows the
   // image and gives the user no other signal that text came along too.
   const [showCaptionToast, setShowCaptionToast] = useState(false);
-  const toastOpacity = useRef(new Animated.Value(0)).current;
+  const [toastOpacity] = useState(() => new Animated.Value(0));
   const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const soundRef = useRef<AudioPlayer | null>(null);
-  const pulse = useRef(new Animated.Value(1)).current;
+  const [pulse] = useState(() => new Animated.Value(1));
   const isMountedRef = useRef(true);
   const cardRef = useRef<React.ComponentRef<typeof View>>(null);
 
   const fullSpeechText = speakable(`${daily.ref}. ${daily.scripture}. Today's declaration. ${daily.declaration}`);
   const combinedText = `${daily.ref}\n"${daily.scripture}"\n\nToday's Declaration:\n${daily.declaration}`;
-  const shareCaption = `✦ HAGAH\n\n${daily.ref}\n\n"${daily.scripture}"\n\nToday's Declaration:\n${daily.declaration}\n\nSpeak the Word. Shape your world.\n\nGet Hagah on Google Play:\n${PLAY_STORE_URL}`;
+  const shareCaption = `HAGAH\n\n${daily.ref}\n\n"${daily.scripture}"\n\nToday's Declaration:\n${daily.declaration}\n\nSpeak the Word. Shape your world.\n\nGet Hagah on Google Play:\n${PLAY_STORE_URL}`;
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -179,23 +203,6 @@ export default function HomeScreen() {
       })();
     };
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadBookmark = async () => {
-      const isFav = await isBookmarked(daily.id);
-      if (!cancelled && isMountedRef.current) {
-        setBookmarked(isFav);
-      }
-    };
-
-    void loadBookmark();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [daily.id]);
 
   useEffect(() => {
     if (!isPlaying) {
@@ -364,11 +371,6 @@ export default function HomeScreen() {
     }
   };
 
-  const handleToggleBookmark = async () => {
-    const newState = await toggleBookmark(daily);
-    setBookmarked(newState);
-  };
-
   const handleSoundSelect = async (soundId: number) => {
     try {
       if (soundRef.current) {
@@ -439,22 +441,30 @@ export default function HomeScreen() {
             </Text>
           </View>
 
-          <TouchableOpacity
-            style={styles.headerButton}
-            activeOpacity={0.75}
-            onPress={() => setShowSounds(true)}
-          >
-            <Ionicons
-              name={soundPlaying ? "musical-notes" : "musical-note-outline"}
-              size={18}
-              color={theme.colors.accent}
-            />
-          </TouchableOpacity>
-        </View>
-
-        {/* STREAK */}
-        <View style={styles.streakWrap}>
-          <StreakCard />
+          <View style={styles.headerButtons}>
+            <TouchableOpacity
+              style={styles.headerButton}
+              activeOpacity={0.75}
+              onPress={() => setShowTextSize(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Text size"
+            >
+              <Text style={styles.headerAa}>Aa</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.headerButton}
+              activeOpacity={0.75}
+              onPress={() => setShowSounds(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Ambient sounds"
+            >
+              <Ionicons
+                name={soundPlaying ? "musical-notes" : "musical-note-outline"}
+                size={18}
+                color={theme.colors.textPrimary}
+              />
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* DAY / DATE */}
@@ -488,18 +498,18 @@ export default function HomeScreen() {
 
         {/* SCRIPTURE */}
         <View style={styles.scriptureSection}>
-          <View style={styles.ornament}>
-            <View style={styles.ornamentLine} />
-            <Text style={styles.ornamentMark}>✦</Text>
-            <View style={styles.ornamentLine} />
-          </View>
-          <Text style={styles.scriptureText}>“{daily.scripture}”</Text>
+          <View style={styles.ornament} />
+          <Text style={[styles.scriptureText, { fontSize: Math.round(26 * scale), lineHeight: Math.round(39 * scale) }]}>
+            “{daily.scripture}”
+          </Text>
         </View>
 
         {/* DECLARATION */}
         <View style={styles.declarationSection}>
           <Text style={styles.sectionEyebrow}>TODAY&apos;S DECLARATION</Text>
-          <Text style={styles.declarationText}>{daily.declaration}</Text>
+          <Text style={[styles.declarationText, { fontSize: Math.round(19 * scale), lineHeight: Math.round(30 * scale) }]}>
+            {daily.declaration}
+          </Text>
         </View>
 
         {/* MEDITATION ACTION */}
@@ -540,43 +550,8 @@ export default function HomeScreen() {
           </Text>
         </View>
 
-        {/* SCRIPTURE DECLARATIONS */}
-        <TouchableOpacity
-          style={styles.declareCard}
-          onPress={() => router.push("/home/declare" as never)}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel="Open scripture declarations"
-        >
-          <View style={styles.declareIcon}>
-            <Ionicons name="megaphone-outline" size={20} color={theme.colors.accent} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.declareTitle}>Declare the Word</Text>
-            <Text style={styles.declareSub}>63 KJV verses to speak over your life, read aloud if you like.</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
-        </TouchableOpacity>
-
         {/* QUICK ACTIONS */}
         <View style={styles.actionsSection}>
-          <TouchableOpacity
-            style={styles.action}
-            onPress={handleToggleBookmark}
-            activeOpacity={0.75}
-          >
-            <View style={[styles.actionIcon, bookmarked && styles.actionIconActive]}>
-              <Ionicons
-                name={bookmarked ? "bookmark" : "bookmark-outline"}
-                size={17}
-                color={bookmarked ? theme.colors.onAccent : theme.colors.accent}
-              />
-            </View>
-            <Text style={styles.actionLabel}>{bookmarked ? "Saved" : "Save"}</Text>
-          </TouchableOpacity>
-
-          <View style={styles.actionDivider} />
-
           <TouchableOpacity style={styles.action} onPress={handleCopy} activeOpacity={0.75}>
             <View style={[styles.actionIcon, copied && styles.actionIconActive]}>
               <Ionicons
@@ -615,6 +590,60 @@ export default function HomeScreen() {
           <Text style={styles.footerText}>Speak the Word. Shape your world.</Text>
           <View style={styles.footerLine} />
         </View>
+
+        {/* TEXT SIZE MODAL */}
+        <Modal
+          visible={showTextSize}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setShowTextSize(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <View style={styles.modalHandle} />
+              <View style={styles.modalHeader}>
+                <View>
+                  <Text style={styles.modalEyebrow}>READING</Text>
+                  <Text style={styles.modalTitle}>Text Size</Text>
+                </View>
+                <TouchableOpacity style={styles.modalClose} onPress={() => setShowTextSize(false)} activeOpacity={0.8}>
+                  <Ionicons name="close" size={19} color={theme.colors.textPrimary} />
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.sizePreview}>
+                <Text style={[styles.sizePreviewText, { fontSize: Math.round(19 * scale), lineHeight: Math.round(30 * scale) }]}>
+                  I can do all things through Christ which strengtheneth me.
+                </Text>
+              </View>
+
+              <View style={styles.sizeStepper}>
+                <TouchableOpacity
+                  style={[styles.sizeBtn, sizeIdx === 0 && styles.sizeBtnDisabled]}
+                  onPress={() => changeSize(-1)}
+                  disabled={sizeIdx === 0}
+                  accessibilityLabel="Smaller text"
+                >
+                  <Text style={[styles.sizeBtnText, { fontSize: 15 }]}>A</Text>
+                </TouchableOpacity>
+                <View style={styles.sizeTrack}>
+                  {TEXT_SIZES.map((t, i) => (
+                    <View key={t.label} style={[styles.sizeTick, i <= sizeIdx && styles.sizeTickOn]} />
+                  ))}
+                </View>
+                <TouchableOpacity
+                  style={[styles.sizeBtn, sizeIdx === TEXT_SIZES.length - 1 && styles.sizeBtnDisabled]}
+                  onPress={() => changeSize(1)}
+                  disabled={sizeIdx === TEXT_SIZES.length - 1}
+                  accessibilityLabel="Larger text"
+                >
+                  <Text style={[styles.sizeBtnText, { fontSize: 23 }]}>A</Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.sizeLabel}>{TEXT_SIZES[sizeIdx].label}</Text>
+            </View>
+          </View>
+        </Modal>
 
         {/* SOUND MODAL */}
         <Modal
@@ -779,6 +808,7 @@ export default function HomeScreen() {
         </Animated.View>
       )}
 
+      <StreakSheet />
       <Navbar />
     </SafeAreaView>
   );
@@ -788,29 +818,6 @@ function createStyles(theme: Theme) {
   const c = theme.colors;
 
   return StyleSheet.create({
-    streakWrap: { marginBottom: 18 },
-    declareCard: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 12,
-      marginTop: 18,
-      marginBottom: 6,
-      padding: 16,
-      borderRadius: 18,
-      backgroundColor: theme.colors.bgElevated,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: theme.colors.borderSubtle,
-    },
-    declareIcon: {
-      width: 42,
-      height: 42,
-      borderRadius: 13,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: theme.colors.tint,
-    },
-    declareTitle: { fontSize: 16, fontWeight: "700", color: theme.colors.textPrimary },
-    declareSub: { fontSize: 13, color: theme.colors.textMuted, marginTop: 2 },
     safe: { flex: 1, backgroundColor: c.bgBase },
     scroll: { paddingHorizontal: 22, paddingTop: 8 },
 
@@ -822,11 +829,13 @@ function createStyles(theme: Theme) {
     },
     brand: { fontFamily: fonts.serif, fontSize: 24, fontWeight: "700", letterSpacing: 0.5, color: c.textPrimary },
     brandHebrew: { fontSize: 18, fontWeight: "400", color: c.gold },
-    brandSub: { marginBottom: 2, fontSize: 9, fontWeight: "700", letterSpacing: 2.6, color: c.accent },
+    brandSub: { marginBottom: 3, fontSize: 10, fontWeight: "700", letterSpacing: 2.4, color: c.gold },
+    headerButtons: { flexDirection: "row", gap: 10 },
+    headerAa: { fontFamily: fonts.serif, fontSize: 16, fontWeight: "700", color: c.textPrimary },
     headerButton: {
       width: 42, height: 42, borderRadius: 21,
       alignItems: "center", justifyContent: "center",
-      backgroundColor: c.bgSurface, borderWidth: 1, borderColor: c.border,
+      backgroundColor: c.bgSurface,
     },
 
     dateRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 30 },
@@ -837,16 +846,14 @@ function createStyles(theme: Theme) {
     },
     dateArrowDisabled: { opacity: 0.35 },
     dateCenter: { alignItems: "center", justifyContent: "center" },
-    dateRef: { fontSize: 11, fontWeight: "800", letterSpacing: 2.4, color: c.accent, textTransform: "uppercase" },
+    dateRef: { fontSize: 12, fontWeight: "800", letterSpacing: 2.2, color: c.gold, textTransform: "uppercase" },
     dateLabel: { marginTop: 6, fontSize: 12, color: c.textMuted, letterSpacing: 0.4 },
 
     scriptureSection: { paddingVertical: 8, marginBottom: 34 },
-    ornament: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, marginBottom: 18 },
-    ornamentLine: { width: 44, height: StyleSheet.hairlineWidth, backgroundColor: c.gold, opacity: 0.6 },
-    ornamentMark: { fontSize: 14, color: c.gold },
+    ornament: { alignSelf: "center", width: 36, height: 2, borderRadius: 1, backgroundColor: c.gold, marginBottom: 22 },
     scriptureText: {
       fontFamily: fonts.serif,
-      fontSize: 27, lineHeight: 40, color: c.textPrimary,
+      color: c.textPrimary,
       textAlign: "center",
     },
 
@@ -854,14 +861,14 @@ function createStyles(theme: Theme) {
       paddingTop: 28, paddingBottom: 8,
       borderTopWidth: 1, borderTopColor: c.borderSubtle,
     },
-    sectionEyebrow: { fontSize: 9, fontWeight: "800", letterSpacing: 2.6, color: c.accent, marginBottom: 14 },
+    sectionEyebrow: { fontSize: 11, fontWeight: "800", letterSpacing: 2.2, color: c.gold, marginBottom: 14 },
     declarationText: {
-      fontSize: 19, lineHeight: 30, color: c.textSecondary,
-      fontWeight: "500", letterSpacing: -0.1,
+      fontFamily: fonts.serif,
+      color: c.textSecondary,
     },
 
     meditationSection: { alignItems: "center", marginTop: 28 },
-    readingProgress: { marginBottom: 12, fontSize: 9, fontWeight: "800", letterSpacing: 2, color: c.accent },
+    readingProgress: { marginBottom: 12, fontSize: 10, fontWeight: "800", letterSpacing: 2, color: c.gold },
     meditateButton: {
       width: 210, minHeight: 64, paddingHorizontal: 18,
       flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 13,
@@ -912,7 +919,24 @@ function createStyles(theme: Theme) {
       backgroundColor: c.borderStrong, marginBottom: 20,
     },
     modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-    modalEyebrow: { fontSize: 8, fontWeight: "800", letterSpacing: 2.3, color: c.accent, marginBottom: 5 },
+    modalEyebrow: { fontSize: 10, fontWeight: "800", letterSpacing: 2.2, color: c.gold, marginBottom: 5 },
+    sizePreview: {
+      marginTop: 18, padding: 18, borderRadius: 16,
+      backgroundColor: c.bgSurface,
+    },
+    sizePreviewText: { fontFamily: fonts.serif, color: c.textPrimary },
+    sizeStepper: { flexDirection: "row", alignItems: "center", gap: 14, marginTop: 20 },
+    sizeBtn: {
+      width: 48, height: 48, borderRadius: 24,
+      alignItems: "center", justifyContent: "center",
+      borderWidth: 1, borderColor: c.border,
+    },
+    sizeBtnDisabled: { opacity: 0.35 },
+    sizeBtnText: { fontFamily: fonts.serif, fontWeight: "700", color: c.textPrimary },
+    sizeTrack: { flex: 1, flexDirection: "row", gap: 6 },
+    sizeTick: { flex: 1, height: 4, borderRadius: 2, backgroundColor: c.bgSunken },
+    sizeTickOn: { backgroundColor: c.gold },
+    sizeLabel: { textAlign: "center", marginTop: 12, fontSize: 13, fontWeight: "600", color: c.textMuted },
     modalTitle: { fontFamily: fonts.serif, color: c.textPrimary, fontSize: 23, fontWeight: "700" },
     modalClose: {
       width: 38, height: 38, borderRadius: 19,

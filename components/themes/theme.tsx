@@ -1,8 +1,8 @@
 /**
  * HAGAH DESIGN SYSTEM
  *
- * Two looks only: Light (warm paper, deep sage) and Dark (quiet near-black,
- * soft sage). By default Hagah follows the phone's appearance; the user can
+ * Two looks only: Light (pure white, black ink, gold) and Dark (near-black,
+ * white ink, gold). By default Hagah follows the phone's appearance; the user can
  * pin Light or Dark in Settings. Every screen reads the same semantic tokens.
  */
 
@@ -66,72 +66,72 @@ export interface Theme {
 }
 
 const light: ThemeColors = {
-  bgBase: "#F7F4EE",
+  bgBase: "#FFFFFF",
   bgElevated: "#FFFFFF",
-  bgSurface: "#FFFDF9",
-  bgSunken: "#EFEAE1",
-  gradientFrom: "#F7F4EE",
-  gradientTo: "#F7F4EE",
+  bgSurface: "#F5F5F6",
+  bgSunken: "#EFEFF1",
+  gradientFrom: "#FFFFFF",
+  gradientTo: "#FFFFFF",
 
-  accent: "#2F5D50",
+  accent: "#111111",
   onAccent: "#FFFFFF",
   gold: "#8A6516",
 
-  textPrimary: "#1D1B17",
-  textSecondary: "#3D3A33",
-  textMuted: "#635D53",
-  textFaint: "#8E877B",
-  textDisabled: "#BDB6AA",
+  textPrimary: "#111111",
+  textSecondary: "#2C2C2E",
+  textMuted: "#5F5F64",
+  textFaint: "#8E8E93",
+  textDisabled: "#C7C7CC",
 
-  border: "rgba(47,93,80,0.18)",
-  borderSubtle: "rgba(29,27,23,0.08)",
-  borderStrong: "rgba(47,93,80,0.34)",
+  border: "rgba(0,0,0,0.12)",
+  borderSubtle: "rgba(0,0,0,0.08)",
+  borderStrong: "rgba(0,0,0,0.24)",
 
-  overlay: "rgba(20,18,14,0.55)",
+  overlay: "rgba(0,0,0,0.5)",
 
-  tint: "rgba(47,93,80,0.07)",
-  tintActive: "#2F5D50",
+  tint: "rgba(0,0,0,0.045)",
+  tintActive: "#111111",
 
   navBackground: "#FFFFFF",
-  navBorder: "rgba(29,27,23,0.08)",
-  navBorderStrong: "rgba(47,93,80,0.26)",
-  navActive: "rgba(47,93,80,0.10)",
-  navButton: "#F1EDE5",
+  navBorder: "rgba(0,0,0,0.08)",
+  navBorderStrong: "rgba(0,0,0,0.2)",
+  navActive: "rgba(0,0,0,0.06)",
+  navButton: "#F2F2F4",
   navShadow: "#000000",
 };
 
 const dark: ThemeColors = {
-  bgBase: "#0F1312",
-  bgElevated: "#161B19",
-  bgSurface: "#1B211F",
-  bgSunken: "#0A0D0C",
-  gradientFrom: "#0F1312",
-  gradientTo: "#0F1312",
+  bgBase: "#0A0A0B",
+  bgElevated: "#151517",
+  bgSurface: "#1C1C1F",
+  bgSunken: "#060607",
+  gradientFrom: "#0A0A0B",
+  gradientTo: "#0A0A0B",
 
-  accent: "#8CCFB8",
-  onAccent: "#0B1512",
+  accent: "#F5F5F5",
+  onAccent: "#0A0A0B",
   gold: "#E2BD62",
 
-  textPrimary: "#ECE8DF",
-  textSecondary: "#CFCAC0",
-  textMuted: "#A39E94",
-  textFaint: "#7A766E",
-  textDisabled: "#46443F",
+  textPrimary: "#F5F5F5",
+  textSecondary: "#D8D8DC",
+  textMuted: "#A1A1A6",
+  textFaint: "#76767C",
+  textDisabled: "#3F3F44",
 
-  border: "rgba(140,207,184,0.18)",
-  borderSubtle: "rgba(236,232,223,0.07)",
-  borderStrong: "rgba(140,207,184,0.34)",
+  border: "rgba(255,255,255,0.12)",
+  borderSubtle: "rgba(255,255,255,0.07)",
+  borderStrong: "rgba(255,255,255,0.24)",
 
   overlay: "rgba(0,0,0,0.72)",
 
-  tint: "rgba(140,207,184,0.08)",
-  tintActive: "#8CCFB8",
+  tint: "rgba(255,255,255,0.06)",
+  tintActive: "#F5F5F5",
 
-  navBackground: "#141917",
-  navBorder: "rgba(236,232,223,0.08)",
-  navBorderStrong: "rgba(140,207,184,0.26)",
-  navActive: "rgba(140,207,184,0.12)",
-  navButton: "#1E2522",
+  navBackground: "#161618",
+  navBorder: "rgba(255,255,255,0.08)",
+  navBorderStrong: "rgba(255,255,255,0.2)",
+  navActive: "rgba(255,255,255,0.09)",
+  navButton: "#202023",
   navShadow: "#000000",
 };
 
@@ -140,7 +140,7 @@ export const palettes: Record<Scheme, ThemeColors> = { light, dark };
 /** One entry per choice in Settings. "system" previews the light palette. */
 export const themes: Record<ThemeName, Theme> = {
   system: { name: "system", scheme: "light", label: "Match phone", description: "Light by day, dark by night, like your phone.", colors: light },
-  light: { name: "light", scheme: "light", label: "Light", description: "Warm paper and deep sage.", colors: light },
+  light: { name: "light", scheme: "light", label: "Light", description: "Clean white with black ink.", colors: light },
   dark: { name: "dark", scheme: "dark", label: "Dark", description: "Quiet and easy on the eyes at night.", colors: dark },
 };
 

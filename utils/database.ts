@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Asset } from "expo-asset";
 import * as FileSystem from "expo-file-system/legacy";
 import * as SQLite from "expo-sqlite";
+import { Platform } from "react-native";
 
 const DB_NAME = "bible.db";
 const DB_VERSION = 4; // bump when the bundled bible.db changes (3: repaired 3,465 truncated verses; 4: search indexes verse text, not JSON)
@@ -24,7 +25,10 @@ async function copyBundledDb(dbFileUri: string): Promise<void> {
   const source = asset.localUri ?? asset.uri;
   if (!source) throw new Error("Unable to resolve bundled bible.db asset URI");
 
-  await FileSystem.deleteAsync(dbFileUri, { idempotent: true });
+  // Remove the old file and any journal files left from an empty database.
+  for (const suffix of ["", "-wal", "-shm", "-journal"]) {
+    await FileSystem.deleteAsync(dbFileUri + suffix, { idempotent: true });
+  }
   await FileSystem.copyAsync({ from: source, to: dbFileUri });
 
   const postInfo = await FileSystem.getInfoAsync(dbFileUri);
@@ -34,9 +38,30 @@ async function copyBundledDb(dbFileUri: string): Promise<void> {
   console.log("bible.db copied to", dbFileUri, "size", postInfo.size);
 }
 
+/**
+ * Where the bundled database is copied: the app's own documents folder, the
+ * only place Expo Go lets the app write.
+ */
+function copyDirUri(): string {
+  const docDir: string = (FileSystem as any).documentDirectory || (FileSystem as any).cacheDirectory || "";
+  return `${docDir}SQLite`;
+}
+
+/**
+ * The folder SQLite is told to open from. On Android, Expo Go keeps each
+ * project's documents in files/ExperienceData/<project>/ while SQLite's default
+ * folder is files/SQLite, which the app may not write to. Opening the default
+ * there finds no bible.db, creates an empty one and fails with
+ * "no such table: verses". So on Android, point SQLite at the copy's folder
+ * (expo-sqlite accepts a file:// URI there). On iOS the default folder is the
+ * copy's folder already.
+ */
+function openDir(copyDir: string): string | undefined {
+  return Platform.OS === "android" ? copyDir : undefined;
+}
+
 async function initDb(): Promise<SQLite.SQLiteDatabase> {
-  const docDir = (FileSystem as any).documentDirectory || (FileSystem as any).cacheDirectory || "";
-  const sqliteDir = `${docDir}SQLite`;
+  const sqliteDir = copyDirUri();
 
   try {
     await FileSystem.makeDirectoryAsync(sqliteDir, { intermediates: true });
@@ -47,7 +72,9 @@ async function initDb(): Promise<SQLite.SQLiteDatabase> {
   const dbFileUri = `${sqliteDir}/${DB_NAME}`;
   const info = await FileSystem.getInfoAsync(dbFileUri);
   const storedVersion = await AsyncStorage.getItem(DB_VERSION_KEY);
-  const needsCopy = !info.exists || storedVersion !== String(DB_VERSION);
+  // A file under ~1 MB is the empty database SQLite made when the copy went elsewhere.
+  const tooSmall = info.exists && typeof (info as { size?: number }).size === "number" && (info as { size: number }).size < 1_000_000;
+  const needsCopy = !info.exists || tooSmall || storedVersion !== String(DB_VERSION);
 
   if (needsCopy) {
     await copyBundledDb(dbFileUri);
@@ -56,11 +83,21 @@ async function initDb(): Promise<SQLite.SQLiteDatabase> {
 
   let db: SQLite.SQLiteDatabase;
   try {
-    db = await SQLite.openDatabaseAsync(DB_NAME);
+    db = await SQLite.openDatabaseAsync(DB_NAME, undefined, openDir(sqliteDir));
   } catch (err) {
     console.error("openDatabaseAsync failed, re-copying and retrying once", err);
     await copyBundledDb(dbFileUri);
-    db = await SQLite.openDatabaseAsync(DB_NAME); // let this throw if still broken
+    db = await SQLite.openDatabaseAsync(DB_NAME, undefined, openDir(sqliteDir)); // let this throw if still broken
+  }
+
+  // Never hand out an empty database: say clearly where it went wrong.
+  const hasVerses = await db.getFirstAsync<{ n: number }>(
+    "SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'verses'"
+  );
+  if (!hasVerses?.n) {
+    await db.closeAsync().catch(() => { });
+    await AsyncStorage.removeItem(DB_VERSION_KEY);
+    throw new Error(`bible.db opened without a verses table (copied to ${dbFileUri})`);
   }
 
   try {

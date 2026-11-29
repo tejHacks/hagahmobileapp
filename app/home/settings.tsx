@@ -268,8 +268,8 @@ export default function SettingsScreen() {
             <Switch
               value={notificationsOn}
               onValueChange={handleToggle}
-              trackColor={{ false: theme.colors.bgBase, true: theme.colors.accent }}
-              thumbColor={notificationsOn ? theme.colors.textPrimary : theme.colors.textFaint}
+              trackColor={{ false: theme.colors.bgSunken, true: theme.colors.gold }}
+              thumbColor="#FFFFFF"
               disabled={loading}
             />
           </View>
@@ -436,15 +436,15 @@ function createStyles(theme: Theme) {
       paddingTop: 8,
       paddingBottom: 6,
     },
-    topEyebrow: { color: c.accent, fontSize: 11, fontWeight: "700", letterSpacing: 2.6 },
+    topEyebrow: { color: c.gold, fontSize: 11, fontWeight: "700", letterSpacing: 2.6 },
     topTitle: { fontFamily: fonts.serif, color: c.textPrimary, fontSize: 30, fontWeight: "700", marginTop: 2 },
 
     scroll: { paddingHorizontal: 20, paddingTop: 12, gap: 10 },
 
     sectionLabel: {
-      fontSize: 9,
-      color: c.textDisabled,
-      letterSpacing: 2.5,
+      fontSize: 11,
+      color: c.textMuted,
+      letterSpacing: 2,
       fontWeight: "700",
       marginBottom: 6,
       marginTop: 10,

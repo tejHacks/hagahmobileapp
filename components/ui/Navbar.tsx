@@ -28,7 +28,7 @@ type Tab = {
 };
 
 const tabs: Tab[] = [
-  { label: "Home", route: "/home/home", icon: "home-outline", activeIcon: "home", also: ["/home/declare"] },
+  { label: "Home", route: "/home/home", icon: "home-outline", activeIcon: "home" },
   { label: "War", route: "/home/war", icon: "shield-outline", activeIcon: "shield" },
   { label: "Bible", route: "/home/bible", icon: "book-outline", activeIcon: "book", also: ["/home/search"] },
   { label: "Pins", route: "/home/pins", icon: "bookmark-outline", activeIcon: "bookmark" },

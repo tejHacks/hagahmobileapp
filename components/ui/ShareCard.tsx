@@ -24,7 +24,7 @@ const ShareCard = React.forwardRef<React.ComponentRef<typeof View>, Props>(funct
 ) {
     const colors = gradient && gradient.length >= 2
         ? gradient
-        : (["#1F3B33", "#2F5D50"] as const);
+        : (["#0A0A0B", "#2A2A2E"] as const);
 
     const Content = (
         <View style={styles.content}>

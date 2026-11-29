@@ -45,7 +45,7 @@ export default function ShareCardWithShare({
             ? `${declaration.reference}\n\n`
             : "";
 
-        return `✦ HAGAH\n\n${scriptureLine}Today's Declaration:\n${declaration.text}\n\nSpeak the Word. Shape your world.\n\nGet Hagah on Google Play:\n${PLAY_STORE_URL}`;
+        return `HAGAH\n\n${scriptureLine}Today's Declaration:\n${declaration.text}\n\nSpeak the Word. Shape your world.\n\nGet Hagah on Google Play:\n${PLAY_STORE_URL}`;
     };
 
     const share = async () => {

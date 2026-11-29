@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, Text, TouchableOpacity, View, type GestureResponderHandlers } from "react-native";
 import type { BibleBookMeta, BibleChapter } from "../../data/bible";
 import { speakable } from "../../utils/speech";
+import { highlightBackground, type VerseMark } from "../../utils/verseMarks";
 import { markToday } from "../../utils/streak";
 import type { Theme } from "../themes/theme";
 import Verse from "./Verse";
@@ -24,6 +25,9 @@ export default function ReaderContent({
     theme,
     fontSize = 19,
     showStrongs = false,
+    marks = {},
+    onNotePress,
+    sheetOpen = false,
 }: {
     verseNumbers: string[];
     chapterData: BibleChapter;
@@ -40,7 +44,13 @@ export default function ReaderContent({
     theme: Theme;
     fontSize?: number;
     showStrongs?: boolean;
+    /** Highlights, notes and pins for this chapter, keyed by verse number. */
+    marks?: Record<string, VerseMark>;
+    onNotePress?: (v: string) => void;
+    /** The verse sheet covers the bottom of the screen, so hide Listen. */
+    sheetOpen?: boolean;
 }) {
+    const dark = theme.scheme === "dark";
     const listRef = useRef<FlatList<string> | null>(null);
 
     const scrollToVerse = useCallback((vNum: string) => {
@@ -150,7 +160,7 @@ export default function ReaderContent({
                     <Ionicons name="chevron-forward" size={16} color={theme.colors.accent} />
                 </TouchableOpacity>
             </View>
-            <View style={{ height: 160 }} />
+            <View style={{ height: sheetOpen ? 340 : 160 }} />
         </View>
     );
 
@@ -170,10 +180,14 @@ export default function ReaderContent({
                         styles={styles}
                         fontSize={fontSize}
                         showStrongs={showStrongs}
+                        highlight={highlightBackground(marks[vNum]?.color, dark)}
+                        note={marks[vNum]?.note}
+                        onNotePress={onNotePress}
+                        noteIconColor={theme.colors.gold}
                     />
                 )}
                 keyExtractor={(v) => v}
-                extraData={`${selectedVerse}|${speakingVerse}|${fontSize}|${showStrongs}`}
+                extraData={`${selectedVerse}|${speakingVerse}|${fontSize}|${showStrongs}|${JSON.stringify(marks)}|${dark}`}
                 ListHeaderComponent={header}
                 ListFooterComponent={footer}
                 contentContainerStyle={styles.readerContent}
@@ -190,7 +204,7 @@ export default function ReaderContent({
                     }, 120);
                 }}
             />
-            <TouchableOpacity
+            {!sheetOpen && <TouchableOpacity
                 onPress={toggleReading}
                 activeOpacity={0.85}
                 accessibilityRole="button"
@@ -199,7 +213,7 @@ export default function ReaderContent({
             >
                 <Ionicons name={speakingVerse ? "stop" : "volume-high"} size={17} color={theme.colors.onAccent} />
                 <Text style={styles.listenText}>{speakingVerse ? `Verse ${speakingVerse}` : "Listen"}</Text>
-            </TouchableOpacity>
+            </TouchableOpacity>}
         </View>
     );
 }

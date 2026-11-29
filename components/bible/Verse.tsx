@@ -1,5 +1,6 @@
 import React from "react";
-import { Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { Pressable, Text, View } from "react-native";
 import { splitVerseTitle, type BibleVerse } from "../../data/bible";
 
 function Verse({
@@ -12,6 +13,10 @@ function Verse({
     styles,
     fontSize = 18,
     showStrongs = false,
+    highlight,
+    note,
+    onNotePress,
+    noteIconColor,
 }: {
     vNum: string;
     verse: BibleVerse;
@@ -22,6 +27,11 @@ function Verse({
     styles: any;
     fontSize?: number;
     showStrongs?: boolean;
+    /** Background colour of the verse's highlight. */
+    highlight?: string;
+    note?: string | null;
+    onNotePress?: (v: string) => void;
+    noteIconColor?: string;
 }) {
     const { title, body } = splitVerseTitle(verse.words);
     const lineHeight = Math.round(fontSize * 1.72);
@@ -32,7 +42,12 @@ function Verse({
         <View>
             {title && <Text style={[styles.psalmTitle, { fontSize: fontSize - 3 }]}>{title}</Text>}
             <Text
-                style={[styles.verseBlock, { fontSize, lineHeight }, isSelected && styles.verseSelected]}
+                style={[
+                    styles.verseBlock,
+                    { fontSize, lineHeight },
+                    highlight ? [styles.verseHighlight, { backgroundColor: highlight }] : null,
+                    isSelected && (highlight ? styles.verseSelectedOutline : styles.verseSelected),
+                ]}
                 onPress={tap}
                 onLongPress={longPress}
                 suppressHighlighting
@@ -47,19 +62,36 @@ function Verse({
                 </Text>
                 {body.map((w, idx) => {
                     const code = showStrongs && w.s && w.s.length > 0 ? w.s[0] : null;
+                    // The space sits outside the word so each underline stops at its word.
                     return (
-                        <Text
-                            key={idx}
-                            style={[w.i && styles.italicWord, code && styles.strongsWord]}
-                            onPress={code ? () => handleWordPress(code) : tap}
-                            onLongPress={longPress}
-                            suppressHighlighting={!code}
-                        >
-                            {w.t}{idx < body.length - 1 ? " " : ""}
-                        </Text>
+                        <React.Fragment key={idx}>
+                            <Text
+                                style={[w.i && styles.italicWord, code && styles.strongsWord]}
+                                onPress={code ? () => handleWordPress(code) : tap}
+                                onLongPress={longPress}
+                                suppressHighlighting={!code}
+                            >
+                                {w.t}
+                            </Text>
+                            {idx < body.length - 1 ? " " : ""}
+                        </React.Fragment>
                     );
                 })}
             </Text>
+            {note ? (
+                <Pressable
+                    onPress={() => onNotePress?.(vNum)}
+                    style={({ pressed }) => [styles.noteChip, pressed && { opacity: 0.7 }]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Your note on verse ${vNum}: ${note}`}
+                >
+                    <Ionicons name="create-outline" size={15} color={noteIconColor} style={{ marginTop: 2 }} />
+                    <View style={{ flex: 1 }}>
+                        <Text style={styles.noteChipLabel}>YOUR NOTE</Text>
+                        <Text style={styles.noteChipText} numberOfLines={3}>{note}</Text>
+                    </View>
+                </Pressable>
+            ) : null}
         </View>
     );
 }
@@ -69,6 +101,9 @@ export default React.memo(Verse, (prev, next) => (
     prev.isSelected === next.isSelected &&
     prev.fontSize === next.fontSize &&
     prev.showStrongs === next.showStrongs &&
+    prev.highlight === next.highlight &&
+    prev.note === next.note &&
+    prev.onNotePress === next.onNotePress &&
     prev.styles === next.styles &&
     prev.verse === next.verse &&
     prev.handleWordPress === next.handleWordPress &&

@@ -1,96 +1,151 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useMemo } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useMemo, useState } from "react";
+import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useStreak } from "../../utils/streak";
-import { useTheme, type Theme } from "../themes/theme";
+import { fonts, useTheme, type Theme } from "../themes/theme";
 
-/** Current streak, best streak and the last seven days. */
-export default function StreakCard() {
+// The streak greets the user once each time the app is opened, then gets out of the way.
+let shownThisLaunch = false;
+
+/** A dismissible streak summary shown once per app launch. */
+export default function StreakSheet() {
   const { theme } = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const { current, best, todayDone, week } = useStreak();
+  const [visible, setVisible] = useState(false);
 
-  const headline = current === 0 ? "Start your streak today" : `${current}-day streak`;
+  useEffect(() => {
+    if (shownThisLaunch) return;
+    shownThisLaunch = true;
+    const t = setTimeout(() => setVisible(true), 600);
+    return () => clearTimeout(t);
+  }, []);
+
+  const close = () => setVisible(false);
+
   const sub = todayDone
-    ? "Done for today. See you tomorrow."
+    ? "You've shown up today. See you tomorrow."
     : current > 0
-      ? "Meditate, declare or read today to keep it going."
-      : "Meditate on today's declaration or read a chapter.";
+      ? "Meditate on today's word or read a chapter to keep it going."
+      : "Meditate on today's word or read a chapter to begin.";
 
   return (
-    <View
-      style={styles.card}
-      accessible
-      accessibilityLabel={`${headline}. Best streak ${best} days. ${sub}`}
-    >
-      <View style={styles.row}>
-        <View style={[styles.flame, todayDone && styles.flameOn]}>
-          <Ionicons name={todayDone ? "flame" : "flame-outline"} size={22} color={todayDone ? theme.colors.onAccent : theme.colors.gold} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.headline}>{headline}</Text>
-          <Text style={styles.sub}>{sub}</Text>
-        </View>
-        <View style={styles.best}>
-          <Text style={styles.bestValue}>{best}</Text>
-          <Text style={styles.bestLabel}>BEST</Text>
-        </View>
-      </View>
-      <View style={styles.week}>
-        {week.map((d, i) => (
-          <View key={d.key} style={styles.dayCol}>
-            <View style={[styles.dot, d.active && styles.dotOn, i === 6 && !d.active && styles.dotToday]}>
-              {d.active ? <Ionicons name="checkmark" size={12} color={theme.colors.onAccent} /> : null}
-            </View>
-            <Text style={[styles.dayLabel, i === 6 && styles.dayLabelToday]}>{d.label}</Text>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
+      <Pressable style={styles.overlay} onPress={close} accessibilityLabel="Close streak">
+        <Pressable style={styles.card} onPress={() => { }}>
+          <TouchableOpacity style={styles.close} onPress={close} hitSlop={10} accessibilityLabel="Close">
+            <Ionicons name="close" size={18} color={theme.colors.textMuted} />
+          </TouchableOpacity>
+
+          <View style={styles.flame}>
+            <Ionicons name={todayDone ? "flame" : "flame-outline"} size={26} color={theme.colors.gold} />
           </View>
-        ))}
-      </View>
-    </View>
+
+          <Text style={styles.eyebrow}>YOUR STREAK</Text>
+          <Text style={styles.count}>{current}</Text>
+          <Text style={styles.countLabel}>{current === 1 ? "day in a row" : "days in a row"}</Text>
+          <Text style={styles.sub}>{sub}</Text>
+
+          <View style={styles.week}>
+            {week.map((d, i) => (
+              <View key={d.key} style={styles.dayCol}>
+                <View style={[styles.dot, d.active && styles.dotOn, i === 6 && !d.active && styles.dotToday]}>
+                  {d.active ? <Ionicons name="checkmark" size={13} color={theme.colors.onAccent} /> : null}
+                </View>
+                <Text style={[styles.dayLabel, i === 6 && styles.dayLabelToday]}>{d.label}</Text>
+              </View>
+            ))}
+          </View>
+
+          <View style={styles.bestRow}>
+            <Text style={styles.bestText}>Best streak</Text>
+            <Text style={styles.bestValue}>{best} {best === 1 ? "day" : "days"}</Text>
+          </View>
+
+          <TouchableOpacity style={styles.button} onPress={close} activeOpacity={0.85}>
+            <Text style={styles.buttonText}>Continue</Text>
+          </TouchableOpacity>
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }
 
 function createStyles(theme: Theme) {
   const c = theme.colors;
   return StyleSheet.create({
+    overlay: { flex: 1, backgroundColor: c.overlay, alignItems: "center", justifyContent: "center", padding: 24 },
     card: {
+      width: "100%",
+      maxWidth: 380,
       backgroundColor: c.bgElevated,
-      borderRadius: 20,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: c.borderSubtle,
-      padding: 16,
-      gap: 14,
-    },
-    row: { flexDirection: "row", alignItems: "center", gap: 12 },
-    flame: {
-      width: 44,
-      height: 44,
-      borderRadius: 14,
+      borderRadius: 28,
+      paddingHorizontal: 24,
+      paddingTop: 30,
+      paddingBottom: 22,
       alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: c.tint,
-      borderWidth: 1,
+      borderWidth: StyleSheet.hairlineWidth,
       borderColor: c.border,
     },
-    flameOn: { backgroundColor: c.accent, borderColor: c.accent },
-    headline: { fontSize: 16, fontWeight: "700", color: c.textPrimary },
-    sub: { fontSize: 13, color: c.textMuted, marginTop: 2 },
-    best: { alignItems: "center", minWidth: 40 },
-    bestValue: { fontSize: 18, fontWeight: "800", color: c.gold },
-    bestLabel: { fontSize: 9, fontWeight: "700", color: c.textMuted, letterSpacing: 1.2 },
-    week: { flexDirection: "row", justifyContent: "space-between" },
-    dayCol: { alignItems: "center", gap: 6, flex: 1 },
+    close: {
+      position: "absolute",
+      top: 14,
+      right: 14,
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: c.bgSurface,
+    },
+    flame: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1,
+      borderColor: c.gold,
+      marginBottom: 16,
+    },
+    eyebrow: { fontSize: 11, fontWeight: "700", letterSpacing: 2.4, color: c.gold },
+    count: { fontFamily: fonts.serif, fontSize: 64, lineHeight: 72, fontWeight: "700", color: c.textPrimary, marginTop: 6 },
+    countLabel: { fontSize: 14, fontWeight: "600", color: c.textSecondary },
+    sub: { fontSize: 14, lineHeight: 20, color: c.textMuted, textAlign: "center", marginTop: 10, paddingHorizontal: 8 },
+    week: { flexDirection: "row", alignSelf: "stretch", justifyContent: "space-between", marginTop: 24 },
+    dayCol: { alignItems: "center", gap: 7, flex: 1 },
     dot: {
-      width: 26,
-      height: 26,
-      borderRadius: 13,
-      backgroundColor: c.bgSunken,
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: c.bgSurface,
       alignItems: "center",
       justifyContent: "center",
     },
-    dotOn: { backgroundColor: c.accent },
-    dotToday: { borderWidth: 1.5, borderColor: c.accent, backgroundColor: "transparent" },
-    dayLabel: { fontSize: 11, color: c.textMuted, fontWeight: "600" },
-    dayLabelToday: { color: c.textPrimary },
+    dotOn: { backgroundColor: c.gold },
+    dotToday: { borderWidth: 1.5, borderColor: c.gold, backgroundColor: "transparent" },
+    dayLabel: { fontSize: 11, color: c.textFaint, fontWeight: "600" },
+    dayLabelToday: { color: c.textPrimary, fontWeight: "800" },
+    bestRow: {
+      alignSelf: "stretch",
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginTop: 22,
+      paddingTop: 16,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.border,
+    },
+    bestText: { fontSize: 14, color: c.textMuted },
+    bestValue: { fontSize: 14, fontWeight: "700", color: c.textPrimary },
+    button: {
+      alignSelf: "stretch",
+      marginTop: 20,
+      height: 52,
+      borderRadius: 16,
+      backgroundColor: c.accent,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    buttonText: { fontSize: 15, fontWeight: "700", color: c.onAccent },
   });
 }
