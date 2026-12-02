@@ -23,6 +23,8 @@ import {
   prefetchBook,
   prefetchChapter,
 } from "../../data/bible";
+import { dayLabel, getPlan } from "../../data/readingPlans";
+import { planStatus, usePlans } from "../../utils/planProgress";
 import { lookupStrongs, type StrongsEntry } from "../../utils/strongs";
 import { getChapterMarks, updateMark, type HighlightColor, type MarkChange, type VerseMark } from "../../utils/verseMarks";
 
@@ -58,6 +60,18 @@ export default function BibleScreen() {
   const [showStrongs, setShowStrongsState] = useState<boolean>(false);
   const [marks, setMarks] = useState<Record<string, VerseMark>>({});
   const [noteVerse, setNoteVerse] = useState<string | null>(null);
+
+  // ── reading plan summary for the Bible home ───────────────────────────
+  const { state: plansState } = usePlans();
+  const activePlan = getPlan(plansState?.active);
+  const planCard = useMemo(() => {
+    if (!activePlan || !plansState) return null;
+    const s = planStatus(activePlan, plansState.plans[activePlan.id]);
+    return {
+      title: activePlan.title,
+      detail: s.finished ? "Plan complete" : `Day ${s.today + 1}: ${dayLabel(s.schedule[s.today])}`,
+    };
+  }, [activePlan, plansState]);
 
   // ── reading preferences survive restarts ───────────────────────────────
   useEffect(() => {
@@ -229,12 +243,12 @@ export default function BibleScreen() {
   const verseText = (vNum: string) => plainVerseText(chapterData?.[vNum]?.text ?? "");
 
   const copyVerse = async (vNum: string) => {
-    await Clipboard.setStringAsync(`"${verseText(vNum)}" — ${verseRef(vNum)} (KJV)`);
+    await Clipboard.setStringAsync(`"${verseText(vNum)}"\n${verseRef(vNum)} (KJV)`);
     showToast("Verse copied");
   };
 
   const shareVerse = (vNum: string) => {
-    Share.share({ message: `"${verseText(vNum)}" — ${verseRef(vNum)} (KJV)` }).catch(() => { });
+    Share.share({ message: `"${verseText(vNum)}"\n${verseRef(vNum)} (KJV)` }).catch(() => { });
   };
 
   // ── highlights, notes and pins ───────────────────────────────────────
@@ -297,7 +311,7 @@ export default function BibleScreen() {
       entry.lemma ?? "",
       entry.xlit ? `(${entry.xlit}${entry.pron ? `, ${entry.pron}` : ""})` : "",
       strongsModal.code,
-      entry.def ? `— ${entry.def}` : "",
+      entry.def ? `: ${entry.def}` : "",
     ].filter(Boolean);
     await Clipboard.setStringAsync(parts.join(" "));
     showToast("Word copied");
@@ -326,6 +340,7 @@ export default function BibleScreen() {
           </View>
           <View style={styles.headerBadgeRow}>
             {iconBtn("help-circle-outline", () => setShowTutorial(true), "How to use the reader")}
+            {iconBtn("calendar-outline", () => router.push("/home/plans"), "Reading plans")}
             {iconBtn("search", () => router.push("/home/search"), "Search the Bible")}
           </View>
         </View>
@@ -335,6 +350,8 @@ export default function BibleScreen() {
           prefetchBook={prefetchBook}
           lastPosition={lastPosition}
           onContinue={() => lastPosition && loadChapter(lastPosition.bookId, lastPosition.chapter)}
+          planCard={planCard}
+          onOpenPlans={() => router.push("/home/plans")}
           styles={styles}
           theme={theme}
         />
@@ -528,6 +545,23 @@ function createStyles(theme: Theme) {
       width: 40, height: 40, borderRadius: 20,
       backgroundColor: c.accent, alignItems: "center", justifyContent: "center",
     },
+    planCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      backgroundColor: c.bgSurface,
+      borderRadius: 16,
+      paddingVertical: 14,
+      paddingHorizontal: 14,
+      marginBottom: 18,
+    },
+    planIcon: {
+      width: 36, height: 36, borderRadius: 18,
+      alignItems: "center", justifyContent: "center",
+      borderWidth: 1, borderColor: c.gold,
+    },
+    planCardTitle: { fontSize: 15, fontWeight: "700", color: c.textPrimary },
+    planCardDetail: { fontSize: 13, color: c.textMuted, marginTop: 2 },
     segment: {
       flexDirection: "row",
       backgroundColor: c.bgSunken,

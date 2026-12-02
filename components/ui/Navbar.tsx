@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import { LinearGradient } from "expo-linear-gradient";
 import { usePathname, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
@@ -30,13 +31,16 @@ type Tab = {
 const tabs: Tab[] = [
   { label: "Home", route: "/home/home", icon: "home-outline", activeIcon: "home" },
   { label: "War", route: "/home/war", icon: "shield-outline", activeIcon: "shield" },
-  { label: "Bible", route: "/home/bible", icon: "book-outline", activeIcon: "book", also: ["/home/search"] },
+  { label: "Bible", route: "/home/bible", icon: "book-outline", activeIcon: "book", also: ["/home/search", "/home/plans"] },
   { label: "Pins", route: "/home/pins", icon: "bookmark-outline", activeIcon: "bookmark" },
   { label: "Settings", route: "/home/settings", icon: "options-outline", activeIcon: "options", also: ["/home/about"] },
 ];
 
 const BIBLE_INDEX = 2;
 const DOCK_HEIGHT = 64;
+
+// iOS 26+ draws the dock in Liquid Glass. Everywhere else keeps the solid dock.
+const LIQUID_GLASS = Platform.OS === "ios" && isLiquidGlassAvailable();
 
 /** Height a screen should leave clear at the bottom of its scroll content. */
 export const NAVBAR_SPACE = 120;
@@ -108,7 +112,16 @@ export default function Navbar() {
         style={StyleSheet.absoluteFill}
       />
 
-      <View style={[styles.dock, { bottom, left: margin, right: margin }]}>
+      <View style={[styles.dock, LIQUID_GLASS && styles.dockGlass, { bottom, left: margin, right: margin }]}>
+        {LIQUID_GLASS && (
+          <GlassView
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, styles.glass]}
+            glassEffectStyle="regular"
+            colorScheme={theme.scheme}
+            isInteractive
+          />
+        )}
         <Animated.View
           pointerEvents="none"
           style={[
@@ -192,6 +205,13 @@ function createStyles(theme: Theme) {
       shadowRadius: 24,
       elevation: 14,
     },
+    // The glass is the dock's surface: no solid fill, the border is softer and the shadow lighter.
+    dockGlass: {
+      backgroundColor: "transparent",
+      borderColor: dark ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.6)",
+      shadowOpacity: dark ? 0.35 : 0.1,
+    },
+    glass: { borderRadius: 24, overflow: "hidden" },
     pill: {
       position: "absolute",
       left: 0,

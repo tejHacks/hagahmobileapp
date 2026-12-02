@@ -7,7 +7,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCallback, useEffect, useState } from "react";
 
 const KEY = "hagah_streak_days";
-const KEEP = 400; // days of history to keep
+const KEEP = 3650; // about ten years of history, so a long run is never cut short
 
 export function dayKey(d: Date = new Date()): string {
   const y = d.getFullYear();
@@ -71,24 +71,38 @@ async function load(): Promise<Set<string>> {
 type Listener = (days: Set<string>) => void;
 const listeners = new Set<Listener>();
 
-/** Record today as active. Safe to call many times a day. */
-export async function markToday(): Promise<void> {
-  const days = await load();
-  const today = dayKey();
-  if (days.has(today)) return;
-  days.add(today);
-  const trimmed = [...days].sort().slice(-KEEP);
-  await AsyncStorage.setItem(KEY, JSON.stringify(trimmed));
-  const next = new Set(trimmed);
-  listeners.forEach((l) => l(next));
+// Writes run one after another, so two screens marking at once can't overwrite each other.
+let queue: Promise<void> = Promise.resolve();
+
+/** Record today as active. Safe to call many times a day, from anywhere. */
+export function markToday(): Promise<void> {
+  queue = queue
+    .then(async () => {
+      const days = await load();
+      const today = dayKey();
+      if (days.has(today)) return;
+      days.add(today);
+      const trimmed = [...days].sort().slice(-KEEP);
+      await AsyncStorage.setItem(KEY, JSON.stringify(trimmed));
+      const next = new Set(trimmed);
+      listeners.forEach((l) => l(next));
+    })
+    .catch((error) => console.warn("Hagah streak save error:", error));
+  return queue;
 }
 
 export function useStreak() {
   const [days, setDays] = useState<Set<string>>(new Set());
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    load().then((d) => alive && setDays(d));
+    // Merge rather than replace: a mark made while this was loading must not be lost.
+    load().then((d) => {
+      if (!alive) return;
+      setDays((prev) => new Set([...d, ...prev]));
+      setLoaded(true);
+    });
     const l: Listener = (d) => setDays(d);
     listeners.add(l);
     return () => {
@@ -100,6 +114,7 @@ export function useStreak() {
   const mark = useCallback(() => markToday(), []);
 
   return {
+    loaded,
     current: currentStreak(days),
     best: bestStreak(days),
     todayDone: days.has(dayKey()),

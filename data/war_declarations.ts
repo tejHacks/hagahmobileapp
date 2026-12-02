@@ -79,7 +79,7 @@ export const battleCards: BattleCard[] = [
     ]),
 
     declaration: (n) =>
-      `I, ${n}, refuse to bow to fear. God has not given me a spirit of fear — He has given me power, love, and a sound mind. I will trust the Lord, stand in His Word, and refuse to be ruled by fear.`,
+      `I, ${n}, refuse to bow to fear. God has not given me a spirit of fear; He has given me power, love, and a sound mind. I will trust the Lord, stand in His Word, and refuse to be ruled by fear.`,
   },
 
   // =========================================================================
@@ -700,11 +700,11 @@ export const battleCards: BattleCard[] = [
     ]),
     description: "Anger that is unchecked can wound relationships and give the enemy a foothold.",
     howToFight: [
-      "Pause before you speak — practice slow, prayerful responses.",
+      "Pause before you speak; practice slow, prayerful responses.",
       "Bring your anger to God in prayer and ask for wise counsel.",
       "Confess any uncontrolled wrath and choose forgiveness where possible.",
       "Use Scripture to reframe the moment and take every thought captive.",
-      "Repeat prayer and obedience — avoid triggers where necessary.",
+      "Repeat prayer and obedience; avoid triggers where necessary.",
     ],
     prayer:
       "Father, help me to be slow to anger and quick to hear. Give me self-control and soften my heart where it is hard.",
@@ -739,7 +739,7 @@ export const battleCards: BattleCard[] = [
     description: "Root bitterness corrodes relationships and blinds the heart to God's grace.",
     howToFight: [
       "Name the hurt and bring it before the Lord in prayer.",
-      "Choose forgiveness — pray for the one who hurt you.",
+      "Choose forgiveness; pray for the one who hurt you.",
       "Seek wise counsel and, if necessary, reconciliation steps.",
       "Deliberately replace resentment with gratitude and praise.",
     ],
@@ -776,7 +776,7 @@ export const battleCards: BattleCard[] = [
     description: "Shame accuses and keeps us from receiving God's forgiveness and freedom.",
     howToFight: [
       "Confess honestly to God and, where appropriate, to a trusted believer.",
-      "Receive God's forgiveness — meditate on verses that declare your identity in Christ.",
+      "Receive God's forgiveness; meditate on verses that declare your identity in Christ.",
       "Replace shame-narratives with Scripture truths about redemption.",
     ],
     prayer:
@@ -811,7 +811,7 @@ export const battleCards: BattleCard[] = [
     ]),
     description: "Isolation can steal perspective and strength; God designed community for mutual care.",
     howToFight: [
-      "Take one step toward community — call a trusted friend or small group leader.",
+      "Take one step toward community; call a trusted friend or small group leader.",
       "Share one honest request for prayer this week.",
       "Connect with a local church or service opportunity when you are able.",
     ],

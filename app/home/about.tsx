@@ -25,7 +25,7 @@ const sections: Section[] = [
   {
     iconType: "hebrew",
     title: "What is Hagah?",
-    body: "Hagah (הגה) is the Hebrew word for meditate — but it means far more than quiet reflection. It means to murmur, to mutter, to declare aloud. It is the sound a lion makes over its prey. It is intentional, vocal, repeated confession of God's Word.",
+    body: "Hagah (הגה) is the Hebrew word for meditate, but it means far more than quiet reflection. It means to murmur, to mutter, to declare aloud. It is the sound a lion makes over its prey. It is intentional, vocal, repeated confession of God's Word.",
   },
   {
     iconType: "ionicons",
@@ -43,7 +43,7 @@ const sections: Section[] = [
     iconType: "mci",
     iconName: "book-open-variant",
     title: "The scriptures",
-    body: "Every declaration in Hagah is rooted in scripture. We don't make things up — every word is anchored in the Bible. You will find references from Genesis to Revelation, covering dominion, healing, prosperity, purpose, and more.",
+    body: "Every declaration in Hagah is rooted in scripture. We don't make things up. Every word is anchored in the Bible. You will find references from Genesis to Revelation, covering dominion, healing, prosperity, purpose, and more.",
   },
 ];
 
@@ -146,7 +146,7 @@ export default function AboutScreen() {
     setTimeout(() => setCopied(false), 3000);
     Alert.alert(
       "Details copied",
-      "Bank details copied to clipboard. Thank you — may God bless your giving.",
+      "Bank details copied to clipboard. Thank you. May God bless your giving.",
       [{ text: "Amen 🙏" }],
     );
   };
@@ -219,7 +219,7 @@ export default function AboutScreen() {
             <View style={{ flex: 1 }}>
               <Text style={styles.supportTitle}>Support our development</Text>
               <Text style={styles.supportSub}>
-                Hagah is free — and will stay free. If it has blessed you, sow
+                Hagah is free, and it will stay free. If it has blessed you, sow
                 into it.
               </Text>
             </View>

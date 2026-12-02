@@ -31,10 +31,13 @@ describe("scripture declarations (KJV, word for word)", () => {
 
 describe("daily declarations", () => {
   it("use real KJV text for their scripture", () => {
-    expect(declarations.length).toBeGreaterThan(200);
+    expect(declarations.length).toBeGreaterThan(500);
+    expect(new Set(declarations.map((d) => d.id)).size).toBe(declarations.length);
     for (const d of declarations) {
       // phrasing from the old paraphrases, never found in the KJV
-      expect(d.scripture).not.toMatch(/\bthee (will|may)\b|declares the LORD|\bLet Us make\b/);
+      // ("keepeth thee will not slumber" is real KJV, so a verb ending in -eth may come first)
+      expect(d.scripture).not.toMatch(/(?<!eth )\bthee (will|may)\b|declares the LORD|\bLet Us make\b/);
+      expect(d.declaration).not.toMatch(/—/);
     }
     expect(declarations.find((d) => d.ref === "Jeremiah 29:11")?.scripture).toMatch(/^For I know the thoughts that I think toward you, saith the LORD/);
   });

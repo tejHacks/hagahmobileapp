@@ -483,7 +483,8 @@ export default function WarScreen() {
               {books.length > 0 && (
                 <Section title="Further reading" styles={styles}>
                   {books.slice(0, 3).map((b) => {
-                    const [bookTitle, author] = b.split(" — ");
+                    const cut = b.lastIndexOf(" by ");
+                    const [bookTitle, author] = cut > 0 ? [b.slice(0, cut), b.slice(cut + 4)] : [b, ""];
                     return (
                       <View key={b} style={styles.book}>
                         <View style={styles.bookSpine} />

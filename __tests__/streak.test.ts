@@ -44,3 +44,23 @@ it("marking today is stored once", async () => {
   const saved = JSON.parse((await AsyncStorage.getItem("hagah_streak_days")) ?? "[]");
   expect(saved).toEqual([dayKey()]);
 });
+
+it("marks made at the same moment are all kept", async () => {
+  await AsyncStorage.clear();
+  await AsyncStorage.setItem("hagah_streak_days", JSON.stringify(["2026-01-01"]));
+  await Promise.all([markToday(), markToday(), markToday()]);
+  const saved = JSON.parse((await AsyncStorage.getItem("hagah_streak_days")) ?? "[]");
+  expect(saved).toEqual(["2026-01-01", dayKey()]);
+});
+
+it("a long run is never trimmed away", () => {
+  const keys: string[] = [];
+  const start = d("2025-01-01");
+  for (let i = 0; i < 500; i++) {
+    const x = new Date(start);
+    x.setDate(x.getDate() + i);
+    keys.push(dayKey(x));
+  }
+  expect(currentStreak(new Set(keys), d(keys[keys.length - 1]))).toBe(500);
+  expect(bestStreak(new Set(keys))).toBe(500);
+});

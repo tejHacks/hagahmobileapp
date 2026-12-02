@@ -11,6 +11,8 @@ export default function BooksGrid({
     prefetchBook,
     lastPosition,
     onContinue,
+    planCard,
+    onOpenPlans,
     styles,
     theme,
 }: {
@@ -18,6 +20,9 @@ export default function BooksGrid({
     prefetchBook: (id: string) => void;
     lastPosition: { bookId: string; chapter: number } | null;
     onContinue: () => void;
+    /** The active reading plan, or null to invite the reader to start one. */
+    planCard: { title: string; detail: string } | null;
+    onOpenPlans: () => void;
     styles: any;
     theme: Theme;
 }) {
@@ -41,6 +46,21 @@ export default function BooksGrid({
                     </View>
                 </TouchableOpacity>
             )}
+
+            <TouchableOpacity style={styles.planCard} activeOpacity={0.85} onPress={onOpenPlans} accessibilityRole="button">
+                <View style={styles.planIcon}>
+                    <Ionicons name="calendar-outline" size={18} color={theme.colors.gold} />
+                </View>
+                <View style={{ flex: 1 }}>
+                    <Text style={styles.planCardTitle} numberOfLines={1}>
+                        {planCard ? planCard.title : "Start a reading plan"}
+                    </Text>
+                    <Text style={styles.planCardDetail} numberOfLines={1}>
+                        {planCard ? planCard.detail : "Psalms in 30 days, the Gospels, the whole Bible and more"}
+                    </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={theme.colors.textFaint} />
+            </TouchableOpacity>
 
             <View style={styles.segment}>
                 {(["ot", "nt"] as Testament[]).map((t) => {

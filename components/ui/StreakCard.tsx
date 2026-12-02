@@ -1,25 +1,45 @@
 import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { useStreak } from "../../utils/streak";
+import { dayKey, useStreak } from "../../utils/streak";
 import { fonts, useTheme, type Theme } from "../themes/theme";
 
-// The streak greets the user once each time the app is opened, then gets out of the way.
-let shownThisLaunch = false;
+// The streak greets the user once a day: the first time Home opens that day.
+// The date is saved, so reopening the app later the same day does not show it again.
+const SHOWN_KEY = "hagah_streak_popup_day";
+let checkedThisLaunch = false;
 
 /** A dismissible streak summary shown once per app launch. */
 export default function StreakSheet() {
   const { theme } = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const { current, best, todayDone, week } = useStreak();
+  const { loaded, current, best, todayDone, week } = useStreak();
   const [visible, setVisible] = useState(false);
 
+  // Wait for the saved days, so the popup never flashes a wrong count.
   useEffect(() => {
-    if (shownThisLaunch) return;
-    shownThisLaunch = true;
-    const t = setTimeout(() => setVisible(true), 600);
-    return () => clearTimeout(t);
-  }, []);
+    if (!loaded || checkedThisLaunch) return;
+    let alive = true;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    (async () => {
+      const today = dayKey();
+      const last = await AsyncStorage.getItem(SHOWN_KEY).catch(() => null);
+      if (last === today) checkedThisLaunch = true;
+      if (!alive || last === today) return;
+      t = setTimeout(() => {
+        if (!alive) return;
+        // Recorded only once it is actually on screen.
+        checkedThisLaunch = true;
+        AsyncStorage.setItem(SHOWN_KEY, today).catch(() => { });
+        setVisible(true);
+      }, 600);
+    })();
+    return () => {
+      alive = false;
+      if (t) clearTimeout(t);
+    };
+  }, [loaded]);
 
   const close = () => setVisible(false);
 
@@ -42,8 +62,14 @@ export default function StreakSheet() {
           </View>
 
           <Text style={styles.eyebrow}>YOUR STREAK</Text>
-          <Text style={styles.count}>{current}</Text>
-          <Text style={styles.countLabel}>{current === 1 ? "day in a row" : "days in a row"}</Text>
+          {current > 0 ? (
+            <>
+              <Text style={styles.count}>{current}</Text>
+              <Text style={styles.countLabel}>{current === 1 ? "day in a row" : "days in a row"}</Text>
+            </>
+          ) : (
+            <Text style={styles.startTitle}>Start your streak today</Text>
+          )}
           <Text style={styles.sub}>{sub}</Text>
 
           <View style={styles.week}>
@@ -110,6 +136,7 @@ function createStyles(theme: Theme) {
     },
     eyebrow: { fontSize: 11, fontWeight: "700", letterSpacing: 2.4, color: c.gold },
     count: { fontFamily: fonts.serif, fontSize: 64, lineHeight: 72, fontWeight: "700", color: c.textPrimary, marginTop: 6 },
+    startTitle: { fontFamily: fonts.serif, fontSize: 26, lineHeight: 34, fontWeight: "700", color: c.textPrimary, marginTop: 10, textAlign: "center" },
     countLabel: { fontSize: 14, fontWeight: "600", color: c.textSecondary },
     sub: { fontSize: 14, lineHeight: 20, color: c.textMuted, textAlign: "center", marginTop: 10, paddingHorizontal: 8 },
     week: { flexDirection: "row", alignSelf: "stretch", justifyContent: "space-between", marginTop: 24 },

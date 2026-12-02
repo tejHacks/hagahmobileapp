@@ -5,6 +5,7 @@ import { FlatList, Text, TouchableOpacity, View, type GestureResponderHandlers }
 import type { BibleBookMeta, BibleChapter } from "../../data/bible";
 import { speakable } from "../../utils/speech";
 import { highlightBackground, type VerseMark } from "../../utils/verseMarks";
+import { markChapterReadInActivePlan } from "../../utils/planProgress";
 import { markToday } from "../../utils/streak";
 import type { Theme } from "../themes/theme";
 import Verse from "./Verse";
@@ -106,11 +107,16 @@ export default function ReaderContent({
     // Stop when the chapter changes or the reader closes.
     useEffect(() => stopReading, [chapterData, stopReading]);
 
-    // Reading a chapter for 30 seconds counts towards the streak.
+    // Reading a chapter for 30 seconds counts towards the streak,
+    // and ticks it off in the active reading plan when it belongs there.
+    const bookId = currentBookMeta?.id;
     useEffect(() => {
-        const t = setTimeout(() => void markToday(), 30000);
+        const t = setTimeout(() => {
+            void markToday();
+            if (bookId) void markChapterReadInActivePlan(bookId, selectedChapter);
+        }, 30000);
         return () => clearTimeout(t);
-    }, [chapterData]);
+    }, [chapterData, bookId, selectedChapter]);
 
     // A new chapter starts at the top.
     useEffect(() => {

@@ -281,7 +281,7 @@ export default function HomeScreen() {
     setIsPlaying(true);
     void markToday();
     Speech.speak(
-      "Let's meditate on this together. I'll read it to you five times — say it out loud with me each time.",
+      "Let's meditate on this together. I'll read it to you five times. Say it out loud with me each time.",
       {
         onDone: () => {
           if (isMountedRef.current) {
@@ -802,7 +802,7 @@ export default function HomeScreen() {
           <View style={styles.toast}>
             <Ionicons name="checkmark-circle" size={16} color={theme.colors.accent} />
             <Text style={styles.toastText}>
-              Caption copied — paste it into your share text
+              Caption copied. Paste it into your share text
             </Text>
           </View>
         </Animated.View>

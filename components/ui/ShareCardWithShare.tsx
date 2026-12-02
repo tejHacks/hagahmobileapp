@@ -123,7 +123,7 @@ export default function ShareCardWithShare({
                 </TouchableOpacity>
 
                 <Text style={styles.hint}>
-                    Caption is copied to your clipboard — paste it if your share
+                    Caption is copied to your clipboard. Paste it if your share
                     target doesn&apos;t attach it automatically.
                 </Text>
             </View>
