@@ -24,7 +24,8 @@ import StreakSheet from "../../components/ui/StreakCard";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { speakable } from "../../utils/speech";
 import { markToday } from "../../utils/streak";
-import { declarations } from "../../data/declarations";
+import { addDays, dayNumber, declarationForDate, parseIsoDay } from "../../utils/daily";
+import { useLocalSearchParams } from "expo-router";
 
 const TOTAL_READS = 5;
 const PLAY_STORE_URL =
@@ -90,12 +91,9 @@ const TEXT_SIZES = [
   { label: "Extra large", scale: 1.3 },
 ];
 
+/** The declaration for `dayOffset` days ago (0 = today), on the local calendar. */
 function getDailyDeclaration(dayOffset = 0) {
-  const start = new Date("2026-01-01").getTime();
-  const now = new Date().getTime();
-  const dayIndex =
-    Math.floor((now - start) / (1000 * 60 * 60 * 24)) + dayOffset;
-  return declarations[dayIndex % declarations.length];
+  return declarationForDate(addDays(new Date(), -dayOffset));
 }
 
 function getDisplayDate(dayOffset: number) {
@@ -112,7 +110,15 @@ export default function HomeScreen() {
   const { theme } = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
+  // A reminder notification opens Home on its own day (?date=2026-12-02).
+  const params = useLocalSearchParams<{ date?: string }>();
   const [displayDayOffset, setDisplayDayOffset] = useState(0);
+  const [openedDate, setOpenedDate] = useState<string | undefined>(undefined);
+  if (params.date && params.date !== openedDate) {
+    setOpenedDate(params.date);
+    const d = parseIsoDay(params.date);
+    if (d) setDisplayDayOffset(Math.max(0, dayNumber(new Date()) - dayNumber(d)));
+  }
   const daily = useMemo(
     () => getDailyDeclaration(displayDayOffset),
     [displayDayOffset],

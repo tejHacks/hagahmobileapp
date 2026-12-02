@@ -1,4 +1,6 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
+import { addDays, declarationForDate, isoDay, shorten } from "./daily";
 
 let Notifications: typeof import("expo-notifications") | null = null;
 let _handlerSet = false;
@@ -30,14 +32,28 @@ export type ScheduledPeriod = {
   minute: number;
 };
 
-const PERIOD_MESSAGES: Record<ScheduledPeriod["period"], string> = {
-  morning:
-    "Start your morning with the Word on your lips. Open Hagah and declare. הגה",
-  afternoon:
-    "Your midday declaration is ready. Rise and speak it out loud. הגה",
-  evening:
-    "End your day with the Word. Let it be the last thing you meditate on. הגה",
+const PERIOD_TITLES: Record<ScheduledPeriod["period"], string> = {
+  morning: "Morning word",
+  afternoon: "Midday word",
+  evening: "Evening word",
 };
+
+/** How far ahead reminders are scheduled. iOS keeps at most 64, so 14 days × 3 = 42 fits. */
+const DAYS_AHEAD = 14;
+
+/** The chosen reminder times, saved so the schedule can be rebuilt even after it runs out. */
+const PERIODS_KEY = "hagah_reminder_periods";
+/** Set by Settings when reminders are switched on or off. */
+const ENABLED_KEY = "hagah_notifs_on";
+
+/** The reminder for one period on one day: that day's verse, so each day reads differently. */
+export function reminderContent(period: ScheduledPeriod["period"], date: Date) {
+  const d = declarationForDate(date);
+  return {
+    title: `${PERIOD_TITLES[period]} · ${d.ref}`,
+    body: shorten(d.scripture, 178),
+  };
+}
 
 export async function requestNotificationPermission(): Promise<boolean> {
   const N = await getNotifications();
@@ -55,37 +71,100 @@ export async function requestNotificationPermission(): Promise<boolean> {
   return status === "granted";
 }
 
+/**
+ * Schedules each day's reminders individually for the next two weeks, so every
+ * notification carries that day's verse. A repeating trigger could only ever
+ * show the same text. The app tops the schedule up each time it opens.
+ */
 export async function scheduleDeclarationsForPeriods(
-  periods: ScheduledPeriod[]
+  periods: ScheduledPeriod[],
+  opts: { askPermission?: boolean } = { askPermission: true },
 ): Promise<string[]> {
   try {
-    const granted = await requestNotificationPermission();
+    const N = await getNotifications();
+    const granted = opts.askPermission
+      ? await requestNotificationPermission()
+      : (await N.getPermissionsAsync()).status === "granted";
     if (!granted) return [];
     await cancelAllDeclarations();
+    await AsyncStorage.setItem(PERIODS_KEY, JSON.stringify(periods)).catch(() => { });
 
-    const N = await getNotifications();
+    const now = new Date();
     const ids: string[] = [];
-    for (const slot of periods) {
-      const id = await N.scheduleNotificationAsync({
-        content: {
-          title: "Time to Hagah",
-          body: PERIOD_MESSAGES[slot.period],
-          sound: true,
-          data: { period: slot.period, hour: slot.hour, minute: slot.minute },
-        },
-        trigger: {
-          type: N.SchedulableTriggerInputTypes.DAILY,
-          hour: slot.hour,
-          minute: slot.minute,
-        },
-      });
-      ids.push(id);
+    for (let day = 0; day < DAYS_AHEAD; day++) {
+      for (const slot of periods) {
+        const when = addDays(now, day);
+        when.setHours(slot.hour, slot.minute, 0, 0);
+        if (when.getTime() <= now.getTime() + 30000) continue; // already passed today
+        const content = reminderContent(slot.period, when);
+        const id = await N.scheduleNotificationAsync({
+          content: {
+            ...content,
+            sound: true,
+            data: { period: slot.period, hour: slot.hour, minute: slot.minute, date: isoDay(when) },
+          },
+          trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: when, channelId: "hagah-declarations" },
+        });
+        ids.push(id);
+      }
     }
     return ids;
   } catch (e) {
     console.error("Failed to schedule notifications:", e);
     return [];
   }
+}
+
+/**
+ * Called when the app opens: if reminders are on, schedule the next two weeks
+ * again from the times already chosen, so they never run out.
+ */
+export async function refreshReminders(): Promise<void> {
+  try {
+    if ((await AsyncStorage.getItem(ENABLED_KEY)) !== "true") return;
+    const raw = await AsyncStorage.getItem(PERIODS_KEY);
+    let periods = raw ? (JSON.parse(raw) as ScheduledPeriod[]) : [];
+    if (periods.length === 0) {
+      // Older versions saved no times, only repeating reminders: read the times from those.
+      const N = await getNotifications();
+      const byPeriod = new Map<string, ScheduledPeriod>();
+      for (const n of await N.getAllScheduledNotificationsAsync()) {
+        const data = n.content.data as Partial<ScheduledPeriod> | undefined;
+        if (data?.period && typeof data.hour === "number" && typeof data.minute === "number") {
+          byPeriod.set(data.period, { period: data.period, hour: data.hour, minute: data.minute });
+        }
+      }
+      periods = [...byPeriod.values()];
+    }
+    if (periods.length === 0) return;
+    await scheduleDeclarationsForPeriods(periods, { askPermission: false });
+  } catch (e) {
+    console.warn("Hagah reminder refresh error:", e);
+  }
+}
+
+/**
+ * Calls `open` with the day ("2026-12-02") of a reminder the user taps,
+ * including the one that launched the app. Returns a cleanup function.
+ */
+export function onReminderTapped(open: (date: string) => void): () => void {
+  let sub: { remove: () => void } | null = null;
+  let cancelled = false;
+  (async () => {
+    const N = await getNotifications();
+    if (cancelled) return;
+    const handle = (r: { notification: { request: { content: { data?: unknown } } } } | null) => {
+      const date = (r?.notification.request.content.data as { date?: unknown } | undefined)?.date;
+      if (typeof date === "string") open(date);
+    };
+    handle(await N.getLastNotificationResponseAsync());
+    if (cancelled) return;
+    sub = N.addNotificationResponseReceivedListener(handle);
+  })().catch(() => { });
+  return () => {
+    cancelled = true;
+    sub?.remove();
+  };
 }
 
 export async function cancelAllDeclarations(): Promise<void> {
@@ -97,29 +176,3 @@ export async function getScheduledNotifications() {
   const N = await getNotifications();
   return await N.getAllScheduledNotificationsAsync();
 }
-
-/* Uncomment to test delivery on real device:
-
-export async function sendTestNotificationIn10Seconds(): Promise<string | null> {
-  try {
-    const granted = await requestNotificationPermission();
-    if (!granted) return null;
-    const id = await Notifications.scheduleNotificationAsync({
-      content: {
-        title: "Time to Hagah",
-        body: PERIOD_MESSAGES.morning,
-        sound: true,
-        data: { test: true },
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-        seconds: 10,
-      },
-    });
-    return id;
-  } catch (e) {
-    console.error("Failed to send test notification:", e);
-    return null;
-  }
-}
-*/
