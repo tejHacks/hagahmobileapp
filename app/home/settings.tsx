@@ -7,6 +7,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -324,6 +325,32 @@ export default function SettingsScreen() {
           </View>
         </TouchableOpacity>*/}
 
+        {/* WIDGET */}
+        <Text style={styles.sectionLabel}>HOME-SCREEN WIDGET</Text>
+        <View style={styles.card}>
+          <TouchableOpacity
+            style={styles.feedbackRow}
+            activeOpacity={0.7}
+            onPress={() =>
+              Alert.alert(
+                "Add the Verse of the Day widget",
+                Platform.OS === "ios"
+                  ? "1. Touch and hold an empty spot on your Home Screen until the apps jiggle.\n2. Tap Edit, then Add Widget.\n3. Search for Hagah, pick a size and tap Add Widget."
+                  : "1. Touch and hold an empty spot on your home screen.\n2. Tap Widgets.\n3. Find Hagah, then drag Verse of the Day onto your home screen.",
+              )
+            }
+          >
+            <View style={styles.feedbackIcon}>
+              <Ionicons name="apps-outline" size={16} color={theme.colors.accent} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.feedbackTitle}>Verse of the Day</Text>
+              <Text style={styles.feedbackSub}>See today&apos;s verse on your home screen</Text>
+            </View>
+            <Ionicons name="arrow-forward" size={15} color={theme.colors.textFaint} />
+          </TouchableOpacity>
+        </View>
+
         {/* FEEDBACK */}
         <Text style={styles.sectionLabel}>FEEDBACK</Text>
         <View style={styles.card}>
@@ -350,7 +377,7 @@ export default function SettingsScreen() {
             style={styles.feedbackRow}
             activeOpacity={0.7}
             onPress={() =>
-              Linking.openURL("https://play.google.com/store/apps/details?id=com.tejuhacks.hagah")
+              Linking.openURL("https://play.google.com/store/apps/details?id=com.olateju.hagahapp")
             }
           >
             <View style={styles.feedbackIcon}>
