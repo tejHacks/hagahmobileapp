@@ -1,5 +1,5 @@
 import { Column, Spacer, Text } from "@expo/ui/jetpack-compose";
-import { background, fillMaxSize, paddingAll } from "@expo/ui/jetpack-compose/modifiers";
+import { background, fillMaxSize, height, paddingAll } from "@expo/ui/jetpack-compose/modifiers";
 import { createWidget, type WidgetEnvironment } from "expo-widgets";
 
 export type VerseWidgetProps = { reference: string; text: string };
@@ -13,18 +13,20 @@ const VerseWidget = (props: VerseWidgetProps, env: WidgetEnvironment) => {
   const gold = dark ? "#E2BD62" : "#8A6516";
 
   return (
+    // Android widgets support fixed gaps only (no flexible Spacer), so the
+    // reference sits a fixed distance under the verse.
     <Column
-      verticalArrangement="spaceBetween"
       modifiers={[fillMaxSize(), background(dark ? "#0A0A0B" : "#FFFFFF"), paddingAll(16)]}
     >
       <Text color={gold} style={{ fontSize: 10, fontWeight: "bold", letterSpacing: 1.5 }}>
         VERSE OF THE DAY
       </Text>
+      <Spacer modifiers={[height(6)]} />
       <Text color={ink} maxLines={4} style={{ fontSize: 16, fontFamily: "serif" }}>
         {props.text}
       </Text>
-      <Spacer />
-      <Text color={gold} style={{ fontSize: 11, fontWeight: "600" }}>
+      <Spacer modifiers={[height(10)]} />
+      <Text color={gold} style={{ fontSize: 12, fontWeight: "bold" }}>
         {props.reference}
       </Text>
     </Column>
